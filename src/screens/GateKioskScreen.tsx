@@ -42,6 +42,7 @@ export const GateKioskScreen: React.FC = () => {
     isSyncingFaces,
     facesCacheError,
     syncFacesCache,
+    refreshData,
     aiModelReady,
     aiModelError,
     confirmLocalFaceMatch,
@@ -195,8 +196,8 @@ export const GateKioskScreen: React.FC = () => {
 
         consecutiveMatchRef.current = null;
 
-        // Instant synchronous confirmation + optimistic UI + background Supabase log
-        const matchResult = confirmLocalMatchRef.current(bestMatch);
+        // Cross-device safe verification: queries Supabase for today's gate_in/gate_out before inserting
+        const matchResult = await confirmLocalMatchRef.current(bestMatch);
         if (cancelled) return;
 
         if (matchResult.matched && matchResult.cooldownSkipped) {
@@ -253,7 +254,7 @@ export const GateKioskScreen: React.FC = () => {
 
   const handleManualSyncFaces = () => {
     unlockAudioEngine();
-    void syncFacesCache();
+    void Promise.all([syncFacesCache(), refreshData({ silent: true })]);
   };
 
   return (

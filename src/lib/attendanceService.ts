@@ -491,7 +491,7 @@ export async function fetchStudentsWithTodayAttendance(): Promise<{
           id: log.id,
           studentId: log.student_id,
           studentName: stu?.name || 'Student',
-          gradeHomeroom: stu ? stu.rawGradeLabel || `${stu.grade} · ${stu.homeroom}` : 'EMAAN High School',
+          gradeHomeroom: stu ? stu.rawGradeLabel || `${stu.grade} · ${stu.homeroom}` : 'Emaan Attendance sys',
           avatarUrl: stu?.avatarUrl || '',
           cameraFeedUrl: '',
           mode: isMorning ? 'morning' : 'afternoon',
@@ -864,14 +864,14 @@ export function findBestLocalMatch(
 }
 
 /**
- * Insert a confirmed attendance scan into Supabase `attendance_logs` in the background,
- * verifying no duplicate log exists for today from another kiosk terminal.
+ * Always query Supabase `attendance_logs` for today's `gate_in` / `gate_out` BEFORE inserting,
+ * preventing duplicate daily scans across multiple phones/kiosks.
  */
 export async function insertGateAttendanceLogBackground(params: {
   studentId: string;
   scanType: 'gate_in' | 'gate_out';
   confidence: number;
-}): Promise<{ inserted: boolean; existingTime?: string }> {
+}): Promise<{ inserted: boolean; timeStr: string; existingTime?: string }> {
   const { studentId, scanType, confidence } = params;
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
@@ -891,23 +891,34 @@ export async function insertGateAttendanceLogBackground(params: {
 
   if (Array.isArray(existingLogs) && existingLogs.length > 0) {
     const existingTs = (existingLogs[0] as { scanned_at?: string }).scanned_at;
+    const existingTime = formatShortTime(existingTs ? new Date(existingTs) : new Date());
     return {
       inserted: false,
-      existingTime: formatShortTime(existingTs ? new Date(existingTs) : new Date()),
+      timeStr: existingTime,
+      existingTime,
     };
   }
 
-  const { error: insertError } = await supabase.from('attendance_logs').insert({
-    student_id: studentId,
-    scan_type: scanType,
-    confidence: Number(confidence.toFixed(4)),
-  });
+  const now = new Date();
+  const { data: insertedRow, error: insertError } = await supabase
+    .from('attendance_logs')
+    .insert({
+      student_id: studentId,
+      scan_type: scanType,
+      confidence: Number(confidence.toFixed(4)),
+    })
+    .select('scanned_at')
+    .single();
 
   if (insertError) {
     throw new Error(`Failed to log gate attendance: ${insertError.message}`);
   }
 
-  return { inserted: true };
+  const ts = (insertedRow as { scanned_at?: string } | null)?.scanned_at;
+  return {
+    inserted: true,
+    timeStr: formatShortTime(ts ? new Date(ts) : now),
+  };
 }
 
 /**
@@ -1025,8 +1036,8 @@ export async function matchFaceAndRecordAttendance(params: {
       mode,
       timestamp: existingTime,
       statusLabel: isMorning
-        ? `Already Morning Entry Done · ${existingTime}`
-        : `Already Afternoon Exit Done · ${existingTime}`,
+        ? `Already Checked In · ${existingTime}`
+        : `Already Checked Out · ${existingTime}`,
       isDuplicate: true,
     };
 

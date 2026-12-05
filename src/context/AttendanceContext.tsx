@@ -59,12 +59,12 @@ interface AttendanceContextValue {
   isLoading: boolean;
   loadError: string | null;
   isPermissionError: boolean;
-  refreshData: () => Promise<void>;
+  refreshData: (options?: { silent?: boolean }) => Promise<void>;
   cachedEmbeddings: CachedFaceEmbedding[];
   cachedFaceStudentCount: number;
   isSyncingFaces: boolean;
   facesCacheError: string | null;
-  syncFacesCache: () => Promise<void>;
+  syncFacesCache: (options?: { silent?: boolean }) => Promise<void>;
   aiModelReady: boolean;
   aiModelError: string | null;
   addClass: (input: { gradeName: string; section?: string; room?: string }) => Promise<SchoolClassOption>;
@@ -73,7 +73,7 @@ interface AttendanceContextValue {
   currentTime: Date;
   lastScan: GateScanEvent | null;
   recentScans: GateScanEvent[];
-  confirmLocalFaceMatch: (candidate: LocalMatchCandidate) => MatchFaceResult;
+  confirmLocalFaceMatch: (candidate: LocalMatchCandidate) => Promise<MatchFaceResult>;
   matchAndLogFace: (embedding: number[]) => Promise<MatchFaceResult>;
   enrollStudent: (input: EnrollStudentInput) => Promise<StudentRecord>;
   toggleTeacherStudentStatus: (studentId: string) => Promise<void>;
@@ -141,6 +141,8 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   // Cooldown map: `${student_id}:${scan_type}` -> epoch ms of last gate scan (10s window)
   const lastScannedByStudentRef = useRef<Map<string, number>>(new Map());
+  // In-flight guard so rapid 300ms frames never spawn concurrent Supabase checks for the same student
+  const inFlightScanKeysRef = useRef<Set<string>>(new Set());
   // Synchronous daily scan cache: student_id -> { gate_in?: string; gate_out?: string }
   const todayScanCacheRef = useRef<Map<string, { gate_in?: string; gate_out?: string }>>(new Map());
 
@@ -236,8 +238,11 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   }, []);
 
-  const syncFacesCache = useCallback(async () => {
-    setIsSyncingFaces(true);
+  const syncFacesCache = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = Boolean(options?.silent);
+    if (!silent) {
+      setIsSyncingFaces(true);
+    }
     setFacesCacheError(null);
     const res = await fetchCachedFaceEmbeddings();
     if (res.error) {
@@ -249,11 +254,16 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setCachedEmbeddings(res.embeddings);
       setCachedFaceStudentCount(res.studentCount);
     }
-    setIsSyncingFaces(false);
+    if (!silent) {
+      setIsSyncingFaces(false);
+    }
   }, []);
 
-  const refreshData = useCallback(async () => {
-    setIsLoading(true);
+  const refreshData = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = Boolean(options?.silent);
+    if (!silent) {
+      setIsLoading(true);
+    }
     setLoadError(null);
 
     const [attendanceRes, classesRes] = await Promise.all([
@@ -287,7 +297,9 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
 
     setClasses(classesRes.classes);
-    setIsLoading(false);
+    if (!silent) {
+      setIsLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -295,6 +307,31 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     refreshData();
     syncFacesCache();
   }, [runDbConnectionTest, refreshData, syncFacesCache]);
+
+  // Cross-device sync: while Gate Kiosk is open, automatically re-fetch face_embeddings & today's logs every 30s (and on tab focus)
+  useEffect(() => {
+    if (activeScreen !== 'kiosk') return;
+
+    const syncNow = () => {
+      void syncFacesCache({ silent: true });
+      void refreshData({ silent: true });
+    };
+
+    const intervalId = window.setInterval(syncNow, 30000);
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        syncNow();
+      }
+    };
+    window.addEventListener('focus', onVisibilityOrFocus);
+    document.addEventListener('visibilitychange', onVisibilityOrFocus);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+    };
+  }, [activeScreen, syncFacesCache, refreshData]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -310,8 +347,8 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setPreviousScreen(activeScreen);
         setActiveScreenState(screen);
         if (screen === 'kiosk') {
-          syncFacesCache();
-          refreshData();
+          void syncFacesCache();
+          void refreshData({ silent: true });
         }
       }
     },
@@ -337,34 +374,35 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   );
 
   /**
-   * Instant synchronous match confirmation using in-memory caches:
-   * updates UI + cooldown + daily scan state immediately and inserts into Supabase in the background.
+   * Cross-device safe face match confirmation:
+   * 1. Enforces 10-second cooldown & in-flight lock.
+   * 2. Always verifies against Supabase `attendance_logs` for today BEFORE inserting a new row
+   *    so students scanned on Phone A cannot be double-logged on Phone B.
    */
   const confirmLocalFaceMatch = useCallback(
-    (candidate: LocalMatchCandidate): MatchFaceResult => {
+    async (candidate: LocalMatchCandidate): Promise<MatchFaceResult> => {
       const now = Date.now();
       const isMorning = gateMode === 'morning';
       const scanType: 'gate_in' | 'gate_out' = isMorning ? 'gate_in' : 'gate_out';
       const cooldownKey = `${candidate.studentId}:${scanType}`;
       const lastScannedAt = lastScannedByStudentRef.current.get(cooldownKey) ?? 0;
+      const confidence = Number(candidate.similarity.toFixed(4));
 
-      if (now - lastScannedAt < 10000) {
+      if (now - lastScannedAt < 10000 || inFlightScanKeysRef.current.has(cooldownKey)) {
         return {
           matched: true,
           cooldownSkipped: true,
           studentId: candidate.studentId,
-          confidence: Number(candidate.similarity.toFixed(4)),
+          confidence,
         };
       }
 
-      // Immediately set 10s cooldown synchronously
-      lastScannedByStudentRef.current.set(cooldownKey, now);
+      // Fast local check if this phone already knows today's scan
+      const localDaily = todayScanCacheRef.current.get(candidate.studentId);
+      const localExistingTime = isMorning ? localDaily?.gate_in : localDaily?.gate_out;
 
-      const confidence = Number(candidate.similarity.toFixed(4));
-      const existingDaily = todayScanCacheRef.current.get(candidate.studentId);
-      const existingTime = isMorning ? existingDaily?.gate_in : existingDaily?.gate_out;
-
-      if (existingTime) {
+      if (localExistingTime) {
+        lastScannedByStudentRef.current.set(cooldownKey, now);
         const duplicateEvent: GateScanEvent = {
           id: `dup-${now}`,
           studentId: candidate.studentId,
@@ -373,10 +411,10 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           avatarUrl: candidate.avatarUrl,
           cameraFeedUrl: '',
           mode: gateMode,
-          timestamp: existingTime,
+          timestamp: localExistingTime,
           statusLabel: isMorning
-            ? `Already Morning Entry Done · ${existingTime}`
-            : `Already Afternoon Exit Done · ${existingTime}`,
+            ? `Already Checked In · ${localExistingTime}`
+            : `Already Checked Out · ${localExistingTime}`,
           isDuplicate: true,
         };
         setLastScan(duplicateEvent);
@@ -385,82 +423,111 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           matched: true,
           cooldownSkipped: false,
           alreadyScanned: true,
-          existingTime,
+          existingTime: localExistingTime,
           studentId: candidate.studentId,
           confidence,
           scanEvent: duplicateEvent,
         };
       }
 
-      const timeStr = formatShortTime(new Date(now));
-
-      // Update synchronous daily cache immediately
-      todayScanCacheRef.current.set(candidate.studentId, {
-        ...existingDaily,
-        [scanType]: timeStr,
-      });
-
-      const scanEvent: GateScanEvent = {
-        id: `scan-${now}`,
-        studentId: candidate.studentId,
-        studentName: candidate.studentName,
-        gradeHomeroom: candidate.gradeHomeroom,
-        avatarUrl: candidate.avatarUrl,
-        cameraFeedUrl: '',
-        mode: gateMode,
-        timestamp: timeStr,
-        statusLabel: isMorning ? `Checked In · ${timeStr}` : `Checked Out · ${timeStr}`,
-        isDuplicate: false,
-      };
-
-      // Optimistically update UI state immediately
-      setLastScan(scanEvent);
-      setRecentScans((prev) => [scanEvent, ...prev.slice(0, 9)]);
-      setStudents((prev) =>
-        prev.map((stu) => {
-          if (stu.id !== candidate.studentId) return stu;
-          const nextIn = isMorning ? timeStr : stu.checkInTime;
-          const nextOut = !isMorning ? timeStr : stu.checkOutTime;
-          let nextStatus: AttendanceStatus = 'absent';
-          if (nextIn && nextOut) nextStatus = 'present';
-          else if (nextIn && !nextOut) nextStatus = 'no_afternoon';
-          else if (!nextIn && nextOut) nextStatus = 'no_morning';
-          return {
-            ...stu,
-            checkInTime: nextIn,
-            checkOutTime: nextOut,
-            status: nextStatus,
-          };
-        }),
-      );
-
-      // Persist attendance_logs row to Supabase in the background
-      void insertGateAttendanceLogBackground({
-        studentId: candidate.studentId,
-        scanType,
-        confidence,
-      })
-        .then((res) => {
-          if (!res.inserted && res.existingTime) {
-            todayScanCacheRef.current.set(candidate.studentId, {
-              ...todayScanCacheRef.current.get(candidate.studentId),
-              [scanType]: res.existingTime,
-            });
-          }
-          refreshData().catch(() => {});
-        })
-        .catch((err) => {
-          console.error('[Supabase] Background gate attendance insert failed:', err);
+      inFlightScanKeysRef.current.add(cooldownKey);
+      try {
+        // Query Supabase BEFORE inserting to prevent cross-device duplicates
+        const dbResult = await insertGateAttendanceLogBackground({
+          studentId: candidate.studentId,
+          scanType,
+          confidence,
         });
 
-      return {
-        matched: true,
-        cooldownSkipped: false,
-        alreadyScanned: false,
-        studentId: candidate.studentId,
-        confidence,
-        scanEvent,
-      };
+        const confirmedAt = Date.now();
+        lastScannedByStudentRef.current.set(cooldownKey, confirmedAt);
+
+        if (!dbResult.inserted) {
+          const originalTime = dbResult.existingTime || dbResult.timeStr;
+          todayScanCacheRef.current.set(candidate.studentId, {
+            ...todayScanCacheRef.current.get(candidate.studentId),
+            [scanType]: originalTime,
+          });
+
+          const duplicateEvent: GateScanEvent = {
+            id: `dup-${confirmedAt}`,
+            studentId: candidate.studentId,
+            studentName: candidate.studentName,
+            gradeHomeroom: candidate.gradeHomeroom,
+            avatarUrl: candidate.avatarUrl,
+            cameraFeedUrl: '',
+            mode: gateMode,
+            timestamp: originalTime,
+            statusLabel: isMorning
+              ? `Already Checked In · ${originalTime}`
+              : `Already Checked Out · ${originalTime}`,
+            isDuplicate: true,
+          };
+          setLastScan(duplicateEvent);
+          refreshData({ silent: true }).catch(() => {});
+
+          return {
+            matched: true,
+            cooldownSkipped: false,
+            alreadyScanned: true,
+            existingTime: originalTime,
+            studentId: candidate.studentId,
+            confidence,
+            scanEvent: duplicateEvent,
+          };
+        }
+
+        const timeStr = dbResult.timeStr;
+        todayScanCacheRef.current.set(candidate.studentId, {
+          ...todayScanCacheRef.current.get(candidate.studentId),
+          [scanType]: timeStr,
+        });
+
+        const scanEvent: GateScanEvent = {
+          id: `scan-${confirmedAt}`,
+          studentId: candidate.studentId,
+          studentName: candidate.studentName,
+          gradeHomeroom: candidate.gradeHomeroom,
+          avatarUrl: candidate.avatarUrl,
+          cameraFeedUrl: '',
+          mode: gateMode,
+          timestamp: timeStr,
+          statusLabel: isMorning ? `Checked In · ${timeStr}` : `Checked Out · ${timeStr}`,
+          isDuplicate: false,
+        };
+
+        setLastScan(scanEvent);
+        setRecentScans((prev) => [scanEvent, ...prev.slice(0, 9)]);
+        setStudents((prev) =>
+          prev.map((stu) => {
+            if (stu.id !== candidate.studentId) return stu;
+            const nextIn = isMorning ? timeStr : stu.checkInTime;
+            const nextOut = !isMorning ? timeStr : stu.checkOutTime;
+            let nextStatus: AttendanceStatus = 'absent';
+            if (nextIn && nextOut) nextStatus = 'present';
+            else if (nextIn && !nextOut) nextStatus = 'no_afternoon';
+            else if (!nextIn && nextOut) nextStatus = 'no_morning';
+            return {
+              ...stu,
+              checkInTime: nextIn,
+              checkOutTime: nextOut,
+              status: nextStatus,
+            };
+          }),
+        );
+        refreshData({ silent: true }).catch(() => {});
+
+        return {
+          matched: true,
+          cooldownSkipped: false,
+          alreadyScanned: false,
+          studentId: candidate.studentId,
+          confidence,
+          scanEvent,
+        };
+      } finally {
+        inFlightScanKeysRef.current.delete(cooldownKey);
+      }
     },
     [gateMode, refreshData],
   );

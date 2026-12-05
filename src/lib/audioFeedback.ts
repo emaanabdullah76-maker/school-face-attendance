@@ -128,7 +128,7 @@ export function announceGateScan(params: {
 }
 
 /**
- * Notice chime + spoken reminder when a student already completed today's Morning Entry or Afternoon Exit.
+ * Short gentle tone + brief reminder when a student already completed today's Morning Entry or Afternoon Exit.
  */
 export function announceAlreadyScanned(params: {
   studentName: string;
@@ -139,18 +139,18 @@ export function announceAlreadyScanned(params: {
 
   playToneSequence(
     [
-      { freq: 523.25, delay: 0, duration: 0.14, type: 'sine' }, // C5
-      { freq: 523.25, delay: 0.18, duration: 0.18, type: 'sine' }, // C5
+      { freq: 523.25, delay: 0, duration: 0.11, type: 'sine' }, // C5
+      { freq: 440, delay: 0.12, duration: 0.16, type: 'sine' }, // A4 gentle step down
     ],
-    0.85,
+    0.35,
   );
 
   const notice =
     params.mode === 'morning' ? 'Entry already done' : 'Exit already done';
 
   window.setTimeout(() => {
-    speakText(notice, { volume: 1, rate: 1.0 });
-  }, 260);
+    speakText(notice, { volume: 0.85, rate: 1.0 });
+  }, 240);
 }
 
 /**
