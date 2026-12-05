@@ -5,7 +5,7 @@ import { useAttendance } from '../context/AttendanceContext';
 import { CLASS_COHORTS } from '../data/initialData';
 
 export const TeacherClassScreen: React.FC = () => {
-  const { students, classes, currentTime, getClassSummary, toggleTeacherStudentStatus } =
+  const { students, classes, isLoading, currentTime, getClassSummary, toggleTeacherStudentStatus } =
     useAttendance();
   const [selectedClass, setSelectedClass] = useState<string>('Grade 10-A');
   const [absentOnly, setAbsentOnly] = useState(false);
@@ -92,24 +92,32 @@ export const TeacherClassScreen: React.FC = () => {
 
       {/* Horizontal Class Selector */}
       <nav aria-label="Class selector" className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
-        {classTabs.map((cohort) => {
-          const isSelected = selectedClass === cohort.classKey;
-          return (
-            <button
-              key={cohort.classKey}
-              type="button"
-              aria-pressed={isSelected}
-              onClick={() => setSelectedClass(cohort.classKey)}
-              className={`inline-flex items-center justify-center rounded-xl px-4 py-2.5 font-label text-sm font-semibold transition-colors shrink-0 min-h-[44px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                isSelected
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              <span>{cohort.label}</span>
-            </button>
-          );
-        })}
+        {isLoading && students.length === 0
+          ? [0, 1, 2, 3].map((idx) => (
+              <div
+                key={idx}
+                aria-hidden="true"
+                className="h-[44px] w-32 rounded-xl bg-white border border-slate-200 shrink-0 animate-pulse"
+              />
+            ))
+          : classTabs.map((cohort) => {
+              const isSelected = selectedClass === cohort.classKey;
+              return (
+                <button
+                  key={cohort.classKey}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => setSelectedClass(cohort.classKey)}
+                  className={`inline-flex items-center justify-center rounded-xl px-4 py-2.5 font-label text-sm font-semibold transition-colors shrink-0 min-h-[44px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                    isSelected
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <span>{cohort.label}</span>
+                </button>
+              );
+            })}
       </nav>
 
       {/* Summary & Absent Only Filter Bar */}
@@ -117,40 +125,68 @@ export const TeacherClassScreen: React.FC = () => {
         aria-label="Class attendance summary"
         className="flex items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-sm min-h-[56px]"
       >
-        <span className="font-label text-sm font-semibold text-slate-900 tabular-nums">
-          {summary.text}
-        </span>
+        {isLoading && students.length === 0 ? (
+          <>
+            <div className="h-4 w-40 rounded-md bg-slate-200 animate-pulse" aria-hidden="true" />
+            <div className="h-7 w-28 rounded-full bg-indigo-100/80 animate-pulse" aria-hidden="true" />
+          </>
+        ) : (
+          <>
+            <span className="font-label text-sm font-semibold text-slate-900 tabular-nums">
+              {summary.text}
+            </span>
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          <label
-            htmlFor="absent-toggle"
-            className="font-label text-sm font-medium text-slate-700 cursor-pointer select-none"
-          >
-            Absent Only
-          </label>
-          <button
-            id="absent-toggle"
-            type="button"
-            role="switch"
-            aria-checked={absentOnly}
-            aria-label="Show absent students only"
-            onClick={() => setAbsentOnly((prev) => !prev)}
-            className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-              absentOnly ? 'bg-blue-600' : 'bg-slate-300'
-            }`}
-          >
-            <span
-              className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-150 ${
-                absentOnly ? 'translate-x-6' : 'translate-x-1'
-              }`}
-            />
-          </button>
-        </div>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <label
+                htmlFor="absent-toggle"
+                className="font-label text-sm font-medium text-slate-700 cursor-pointer select-none"
+              >
+                Absent Only
+              </label>
+              <button
+                id="absent-toggle"
+                type="button"
+                role="switch"
+                aria-checked={absentOnly}
+                aria-label="Show absent students only"
+                onClick={() => setAbsentOnly((prev) => !prev)}
+                className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                  absentOnly ? 'bg-blue-600' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-150 ${
+                    absentOnly ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+          </>
+        )}
       </section>
 
       {/* Class Roster Cards */}
       <section aria-label="Class student roster" className="flex-1 flex flex-col gap-2.5">
-        {classRoster.length === 0 ? (
+        {isLoading && students.length === 0 ? (
+          <div className="flex flex-col gap-2.5" aria-label="Loading class roster">
+            {[0, 1, 2, 3].map((idx) => (
+              <div
+                key={idx}
+                aria-hidden="true"
+                className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-pulse"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className="w-12 h-12 rounded-full bg-slate-200 shrink-0" />
+                  <div className="flex flex-col gap-2 flex-1 min-w-0">
+                    <div className="h-4 w-36 max-w-full rounded-md bg-slate-200" />
+                    <div className="h-3 w-44 max-w-full rounded-md bg-slate-100" />
+                  </div>
+                </div>
+                <div className="h-10 w-24 rounded-xl bg-indigo-100/80 shrink-0" />
+              </div>
+            ))}
+          </div>
+        ) : classRoster.length === 0 ? (
           <div className="rounded-2xl bg-white border border-slate-200 p-8 text-center flex flex-col items-center gap-2 shadow-sm">
             <span className="material-symbols-outlined text-[30px] text-emerald-600" aria-hidden="true">
               check_circle

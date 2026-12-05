@@ -454,6 +454,7 @@ export const GateKioskScreen: React.FC = () => {
           <CameraFeedVisual
             alt="Live gate webcam feed"
             enabled={cameraEnabled}
+            aiReady={aiModelReady || Boolean(aiModelError)}
             onEnableRequest={() => {
               unlockAudioEngine();
               setCameraEnabled(true);
@@ -462,26 +463,26 @@ export const GateKioskScreen: React.FC = () => {
             onStatusChange={setCameraStatus}
           />
 
-          {/* Center Face ID Alignment Ring */}
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
-            <div
-              className={`relative ${
-                isExpanded ? 'w-64 h-64 sm:w-72 sm:h-72' : 'w-52 h-52'
-              } rounded-full border-2 flex items-center justify-center transition-all duration-150 ${
-                !cameraEnabled
-                  ? 'border-slate-400/60'
-                  : isMorning
+          {/* Center Face ID Alignment Ring (shown once live camera + AI mesh are active) */}
+          {cameraEnabled && cameraStatus === 'active' && aiModelReady && (
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+              <div
+                className={`relative ${
+                  isExpanded ? 'w-64 h-64 sm:w-72 sm:h-72' : 'w-52 h-52'
+                } rounded-full border-2 flex items-center justify-center transition-all duration-150 ${
+                  isMorning
                     ? 'border-blue-500/85 face-ring-glow-blue'
                     : 'border-amber-500/85 face-ring-glow-amber'
-              } ${scanFlash ? 'scale-105' : ''}`}
-            >
-              <div
-                className={`${
-                  isExpanded ? 'w-56 h-56 sm:w-64 sm:h-64' : 'w-44 h-44'
-                } rounded-full border border-dashed border-white/60`}
-              />
+                } ${scanFlash ? 'scale-105' : ''}`}
+              >
+                <div
+                  className={`${
+                    isExpanded ? 'w-56 h-56 sm:w-64 sm:h-64' : 'w-44 h-44'
+                  } rounded-full border border-dashed border-white/60`}
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Compact 4-Second Student Popup at Bottom of Camera */}
           {floatingPopup ? (

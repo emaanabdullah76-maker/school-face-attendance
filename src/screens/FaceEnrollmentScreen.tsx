@@ -68,6 +68,8 @@ export const FaceEnrollmentScreen: React.FC = () => {
     classes,
     dbConnectionStatus,
     runDbConnectionTest,
+    aiModelReady,
+    aiModelError,
     isMuted,
   } = useAttendance();
 
@@ -433,6 +435,7 @@ export const FaceEnrollmentScreen: React.FC = () => {
             <CameraFeedVisual
               alt="3D face enrollment live webcam preview"
               enabled={cameraEnabled}
+              aiReady={modelReady || aiModelReady || Boolean(aiModelError)}
               onEnableRequest={() => {
                 unlockAudioEngine();
                 setCameraEnabled(true);

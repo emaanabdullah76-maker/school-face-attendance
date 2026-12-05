@@ -5,6 +5,7 @@ export type CameraStatus = 'off' | 'requesting' | 'active' | 'denied';
 interface CameraFeedVisualProps {
   alt: string;
   enabled?: boolean;
+  aiReady?: boolean;
   onEnableRequest?: () => void;
   onVideoElement?: (el: HTMLVideoElement | null) => void;
   onStatusChange?: (status: CameraStatus) => void;
@@ -15,6 +16,7 @@ interface CameraFeedVisualProps {
 export const CameraFeedVisual: React.FC<CameraFeedVisualProps> = ({
   alt,
   enabled = true,
+  aiReady = true,
   onEnableRequest,
   onVideoElement,
   onStatusChange,
@@ -124,9 +126,14 @@ export const CameraFeedVisual: React.FC<CameraFeedVisualProps> = ({
       }
     : undefined;
 
+  const isInitializingCameraOrAi =
+    enabled && status !== 'off' && status !== 'denied' && (status === 'requesting' || !aiReady);
+
   return (
     <div
-      className="absolute inset-0 w-full h-full overflow-hidden bg-slate-950"
+      className={`absolute inset-0 w-full h-full overflow-hidden ${
+        isInitializingCameraOrAi ? 'bg-slate-100' : 'bg-slate-950'
+      }`}
       style={tiltWrapperStyle}
     >
       <video
@@ -135,8 +142,8 @@ export const CameraFeedVisual: React.FC<CameraFeedVisualProps> = ({
         playsInline
         muted
         aria-label={alt}
-        className={`absolute inset-0 w-full h-full object-cover object-center -scale-x-100 transition-opacity duration-200 ${
-          enabled && status === 'active' ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        className={`absolute inset-0 w-full h-full object-cover object-center -scale-x-100 transition-opacity duration-300 ${
+          enabled && status === 'active' && aiReady ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       />
 
@@ -147,29 +154,66 @@ export const CameraFeedVisual: React.FC<CameraFeedVisualProps> = ({
             e.stopPropagation();
             onEnableRequest?.();
           }}
-          className="absolute inset-0 w-full h-full flex flex-col items-center justify-center gap-3 bg-slate-900 text-slate-200 p-6 text-center hover:bg-slate-800/90 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+          className="absolute inset-0 w-full h-full flex flex-col items-center justify-center gap-3 bg-slate-100 text-slate-800 p-6 text-center hover:bg-slate-200/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-600"
         >
-          <div className="w-14 h-14 rounded-2xl bg-slate-800 border border-slate-700 text-slate-200 flex items-center justify-center shrink-0">
+          <div className="w-14 h-14 rounded-2xl bg-white border border-slate-200 text-indigo-700 shadow-sm flex items-center justify-center shrink-0">
             <span className="material-symbols-outlined text-[26px]" aria-hidden="true">
               videocam_off
             </span>
           </div>
-          <span className="font-label text-sm font-semibold text-white max-w-[220px] leading-snug">
+          <span className="font-label text-sm font-semibold text-slate-900 max-w-[220px] leading-snug">
             Camera is off — tap to start
           </span>
         </button>
       )}
 
-      {status === 'requesting' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-900 text-slate-200 p-6 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-blue-600/20 text-blue-400 flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-[26px]" aria-hidden="true">
-              videocam
+      {isInitializingCameraOrAi && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-100 text-slate-800 p-4 text-center skeleton-shimmer"
+        >
+          {/* Pulsing 3D mesh & portrait silhouette skeleton */}
+          <div
+            aria-hidden="true"
+            className={`flex flex-col items-center justify-center gap-2.5 animate-pulse ${
+              compact ? 'scale-90' : ''
+            }`}
+          >
+            <div
+              className={`${
+                compact ? 'w-16 h-16' : 'w-24 h-24'
+              } rounded-full border-2 border-dashed border-indigo-300 bg-indigo-100/70 flex items-center justify-center`}
+            >
+              <span className="material-symbols-outlined text-[28px] text-indigo-700">
+                face
+              </span>
+            </div>
+            {!compact && (
+              <div className="flex flex-col items-center gap-1.5">
+                <div className="h-2.5 w-32 rounded-full bg-slate-200" />
+                <div className="h-2 w-20 rounded-full bg-indigo-200/80" />
+              </div>
+            )}
+          </div>
+
+          <div
+            className={`relative z-10 inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/95 border border-indigo-200 shadow-sm ${
+              compact ? 'px-2.5 py-1.5' : 'px-3.5 py-2'
+            }`}
+          >
+            <span
+              className="inline-block w-2 h-2 rounded-full bg-indigo-600 animate-ping shrink-0"
+              aria-hidden="true"
+            />
+            <span
+              className={`font-label font-semibold text-indigo-950 ${
+                compact ? 'text-[11px] leading-tight' : 'text-xs'
+              }`}
+            >
+              Starting camera &amp; 3D mesh...
             </span>
           </div>
-          <span className="font-label text-sm font-medium text-slate-200">
-            Connecting to live camera...
-          </span>
         </div>
       )}
 

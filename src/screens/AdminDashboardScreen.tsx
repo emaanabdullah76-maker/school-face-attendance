@@ -243,43 +243,58 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
         </div>
       )}
 
-      {/* KPI Section: 4-State Daily Summary */}
+      {/* KPI Section: 4-State Daily Summary (with animate-pulse skeletons while loading) */}
       <section aria-label="Attendance summary" className="grid grid-cols-2 md:grid-cols-4 gap-3 items-stretch">
-        <article className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-1">
-          <span className="font-label text-xs font-semibold text-slate-500">
-            Total Students
-          </span>
-          <span className="font-headline text-3xl font-bold text-slate-900 tabular-nums">
-            {kpis.totalStudents.toLocaleString()}
-          </span>
-        </article>
+        {isLoading && students.length === 0 ? (
+          [0, 1, 2, 3].map((idx) => (
+            <div
+              key={idx}
+              aria-hidden="true"
+              className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-2.5 animate-pulse"
+            >
+              <div className="h-3.5 w-24 rounded-md bg-slate-200" />
+              <div className="h-8 w-16 rounded-lg bg-indigo-100/90" />
+            </div>
+          ))
+        ) : (
+          <>
+            <article className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-1">
+              <span className="font-label text-xs font-semibold text-slate-500">
+                Total Students
+              </span>
+              <span className="font-headline text-3xl font-bold text-slate-900 tabular-nums">
+                {kpis.totalStudents.toLocaleString()}
+              </span>
+            </article>
 
-        <article className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-1">
-          <span className="font-label text-xs font-semibold text-slate-500">
-            Present (Both Scans)
-          </span>
-          <span className="font-headline text-3xl font-bold text-emerald-700 tabular-nums">
-            {kpis.presentFullDay.toLocaleString()}
-          </span>
-        </article>
+            <article className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-1">
+              <span className="font-label text-xs font-semibold text-slate-500">
+                Present (Both Scans)
+              </span>
+              <span className="font-headline text-3xl font-bold text-emerald-700 tabular-nums">
+                {kpis.presentFullDay.toLocaleString()}
+              </span>
+            </article>
 
-        <article className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-1">
-          <span className="font-label text-xs font-semibold text-slate-500">
-            Partial Scan
-          </span>
-          <span className="font-headline text-3xl font-bold text-amber-700 tabular-nums">
-            {kpis.partialScan.toLocaleString()}
-          </span>
-        </article>
+            <article className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-1">
+              <span className="font-label text-xs font-semibold text-slate-500">
+                Partial Scan
+              </span>
+              <span className="font-headline text-3xl font-bold text-amber-700 tabular-nums">
+                {kpis.partialScan.toLocaleString()}
+              </span>
+            </article>
 
-        <article className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-1">
-          <span className="font-label text-xs font-semibold text-slate-500">
-            Absent
-          </span>
-          <span className="font-headline text-3xl font-bold text-red-700 tabular-nums">
-            {kpis.absentCount.toLocaleString()}
-          </span>
-        </article>
+            <article className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-1">
+              <span className="font-label text-xs font-semibold text-slate-500">
+                Absent
+              </span>
+              <span className="font-headline text-3xl font-bold text-red-700 tabular-nums">
+                {kpis.absentCount.toLocaleString()}
+              </span>
+            </article>
+          </>
+        )}
       </section>
 
       {/* Filter & Actions Card */}
@@ -356,12 +371,23 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
         </div>
 
         {isLoading && students.length === 0 ? (
-          <div className="flex flex-col gap-3">
-            {[0, 1, 2].map((i) => (
+          <div className="flex flex-col gap-2.5" aria-label="Loading student attendance rows">
+            {[0, 1, 2, 3].map((i) => (
               <div
                 key={i}
-                className="h-[88px] rounded-2xl bg-white border border-slate-200 p-4 animate-pulse"
-              />
+                aria-hidden="true"
+                className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-pulse"
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className="w-12 h-12 rounded-full bg-slate-200 shrink-0" />
+                  <div className="flex flex-col gap-2 flex-1 min-w-0">
+                    <div className="h-4 w-40 max-w-full rounded-md bg-slate-200" />
+                    <div className="h-3 w-52 max-w-full rounded-md bg-slate-100" />
+                    <div className="h-3 w-32 rounded-md bg-slate-100" />
+                  </div>
+                </div>
+                <div className="h-10 w-28 rounded-xl bg-indigo-100/80 shrink-0" />
+              </div>
             ))}
           </div>
         ) : filteredStudents.length === 0 ? (
