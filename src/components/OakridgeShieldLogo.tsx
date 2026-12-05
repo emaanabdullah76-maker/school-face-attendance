@@ -5,10 +5,10 @@ interface OakridgeShieldLogoProps {
 }
 
 export const OakridgeShieldLogo: React.FC<OakridgeShieldLogoProps> = ({ size = 'md' }) => {
-  const boxClass = size === 'sm' ? 'w-8 h-8' : 'w-9 h-9';
+  const boxClass = size === 'sm' ? 'w-9 h-9' : 'w-10 h-10';
   return (
     <div
-      className={`${boxClass} rounded-md bg-light-primary flex items-center justify-center shrink-0 shadow-sm`}
+      className={`${boxClass} rounded-xl bg-blue-600 flex items-center justify-center shrink-0 shadow-sm`}
       aria-hidden="true"
     >
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">

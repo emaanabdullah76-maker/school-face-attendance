@@ -3,6 +3,7 @@ import {
   AttendanceStatus,
   GateMode,
   GateScanEvent,
+  SchoolClassOption,
   StudentRecord,
 } from '../types/attendance';
 
@@ -20,9 +21,11 @@ export interface EnrollStudentPayload {
 
 export interface SchoolKpiSummary {
   totalStudents: number;
-  checkedInToday: number;
-  notYetArrived: number;
-  checkedOut: number;
+  presentFullDay: number;
+  partialScan: number;
+  absentCount: number;
+  noAfternoonCount: number;
+  noMorningCount: number;
 }
 
 export interface ClassAttendanceSummary {
@@ -34,74 +37,110 @@ export interface ClassAttendanceSummary {
 export interface MatchFaceResult {
   matched: boolean;
   cooldownSkipped?: boolean;
+  alreadyScanned?: boolean;
+  existingTime?: string;
   studentId?: string;
   confidence?: number;
   scanEvent?: GateScanEvent;
 }
 
-const GRADE_SECTION_MAP: Record<
-  string,
-  { grade: string; section: string; classKey: string; homeroom: string; dbGrade: string }
-> = {
-  '10-204': {
-    grade: 'Grade 10',
-    section: 'Sec A',
-    classKey: 'Grade 10-A',
-    homeroom: 'Homeroom 204',
-    dbGrade: 'Grade 10 · Section A',
-  },
-  '10-206': {
-    grade: 'Grade 10',
-    section: 'Sec B',
-    classKey: 'Grade 10-B',
-    homeroom: 'Homeroom 206',
-    dbGrade: 'Grade 10 · Section B',
-  },
-  '9-102': {
+export interface CachedFaceEmbedding {
+  id: string;
+  studentId: string;
+  studentName: string;
+  gradeHomeroom: string;
+  avatarUrl: string;
+  angleLabel: string;
+  unitEmbedding: Float32Array;
+}
+
+export interface LocalMatchCandidate {
+  studentId: string;
+  studentName: string;
+  gradeHomeroom: string;
+  avatarUrl: string;
+  similarity: number;
+  matchedAngle: string;
+}
+
+export const DEFAULT_CLASS_OPTIONS: SchoolClassOption[] = [
+  {
+    id: 'default-9-b',
+    label: 'Grade 9 · Section B',
     grade: 'Grade 9',
-    section: 'Sec B',
-    classKey: 'Grade 10-A',
-    homeroom: 'Homeroom 102',
-    dbGrade: 'Grade 9 · Section B',
+    section: 'Section B',
+    room: '102',
+    classKey: 'Grade 9-B',
   },
-  '11-305': {
+  {
+    id: 'default-10-a',
+    label: 'Grade 10 · Section A',
+    grade: 'Grade 10',
+    section: 'Section A',
+    room: '204',
+    classKey: 'Grade 10-A',
+  },
+  {
+    id: 'default-10-b',
+    label: 'Grade 10 · Section B',
+    grade: 'Grade 10',
+    section: 'Section B',
+    room: '206',
+    classKey: 'Grade 10-B',
+  },
+  {
+    id: 'default-11-a',
+    label: 'Grade 11 · Section A',
     grade: 'Grade 11',
-    section: 'Sec A',
+    section: 'Section A',
+    room: '305',
     classKey: 'Grade 11-A',
-    homeroom: 'Homeroom 305',
-    dbGrade: 'Grade 11 · Section A',
   },
-  '12-401': {
+  {
+    id: 'default-12-c',
+    label: 'Grade 12 · Section C',
     grade: 'Grade 12',
-    section: 'Sec C',
-    classKey: 'Grade 10-A',
-    homeroom: 'Homeroom 401',
-    dbGrade: 'Grade 12 · Section C',
+    section: 'Section C',
+    room: '401',
+    classKey: 'Grade 12-C',
   },
+];
+
+const LEGACY_GRADE_SECTION_MAP: Record<string, string> = {
+  '10-204': 'Grade 10 · Section A',
+  '10-206': 'Grade 10 · Section B',
+  '9-102': 'Grade 9 · Section B',
+  '11-305': 'Grade 11 · Section A',
+  '12-401': 'Grade 12 · Section C',
 };
 
-function parseGradeMetadata(rawGrade: string | null | undefined): {
+export function parseGradeMetadata(rawGrade: string | null | undefined): {
   grade: string;
   section: string;
   classKey: string;
   homeroom: string;
+  rawGradeLabel: string;
 } {
   const val = (rawGrade || 'Grade 10').trim();
+  const parts = val.split('·').map((p) => p.trim()).filter(Boolean);
   const gradeMatch = val.match(/Grade\s*\d+/i);
-  const grade = gradeMatch ? gradeMatch[0].replace(/\s+/, ' ') : val;
+  const grade = parts[0] || (gradeMatch ? gradeMatch[0].replace(/\s+/, ' ') : val);
 
-  const secMatch = val.match(/(?:Section|Sec)\s*([A-C])/i);
-  const sectionLetter = secMatch ? secMatch[1].toUpperCase() : 'A';
-  const section = `Sec ${sectionLetter}`;
+  const secMatch = val.match(/(?:Section|Sec)\s*([A-Z0-9]+)/i);
+  const sectionLetter = secMatch ? secMatch[1].toUpperCase() : '';
+  const section = sectionLetter ? `Sec ${sectionLetter}` : parts[1] || 'General';
 
-  let classKey = 'Grade 10-A';
-  if (grade.includes('10') && sectionLetter === 'B') classKey = 'Grade 10-B';
-  else if (grade.includes('11')) classKey = 'Grade 11-A';
-
+  const classKey = sectionLetter ? `${grade}-${sectionLetter}` : grade;
   const roomMatch = val.match(/Room\s*(\d+)/i);
-  const homeroom = roomMatch ? `Homeroom ${roomMatch[1]}` : `${section} · ${grade}`;
+  const homeroom = roomMatch ? `Homeroom ${roomMatch[1]}` : parts[1] ? `${grade} · ${parts[1]}` : grade;
 
-  return { grade, section, classKey, homeroom };
+  return {
+    grade,
+    section,
+    classKey,
+    homeroom,
+    rawGradeLabel: val,
+  };
 }
 
 export function formatShortTime(date: Date): string {
@@ -146,23 +185,197 @@ interface RawAttendanceLog {
   scanned_at?: string;
 }
 
+interface RawSupabaseClass {
+  id?: string | number;
+  name?: string | null;
+  class_name?: string | null;
+  grade_name?: string | null;
+  title?: string | null;
+  label?: string | null;
+  grade?: string | null;
+  section?: string | null;
+  room?: string | null;
+}
+
 export const SUPABASE_ANON_GRANT_SQL = `GRANT USAGE ON SCHEMA public TO anon, authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.students, public.face_embeddings, public.attendance_logs TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.students, public.face_embeddings, public.attendance_logs, public.classes TO anon, authenticated;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO anon, authenticated;`;
 
-export function isSupabasePermissionError(err: { code?: string | null; message?: string | null } | string | null | undefined): boolean {
+export function isSupabasePermissionError(
+  err: { code?: string | null; message?: string | null } | string | null | undefined,
+): boolean {
   if (!err) return false;
   if (typeof err === 'string') {
     const lower = err.toLowerCase();
-    return lower.includes('42501') || lower.includes('permission denied') || lower.includes('row-level security');
+    return (
+      lower.includes('42501') ||
+      lower.includes('permission denied') ||
+      lower.includes('row-level security')
+    );
   }
   const msg = (err.message || '').toLowerCase();
   return err.code === '42501' || msg.includes('permission denied') || msg.includes('row-level security');
 }
 
+function normalizeRawClassRow(row: RawSupabaseClass, idx: number): SchoolClassOption | null {
+  const rawName =
+    row.name ||
+    row.class_name ||
+    row.grade_name ||
+    row.label ||
+    row.title ||
+    (row.grade && row.section ? `${row.grade} · ${row.section}` : row.grade) ||
+    '';
+  const cleaned = rawName.trim();
+  if (!cleaned) return null;
+
+  const meta = parseGradeMetadata(cleaned);
+  return {
+    id: row.id !== undefined ? String(row.id) : `cls-${idx}-${cleaned}`,
+    label: cleaned,
+    grade: row.grade?.trim() || meta.grade,
+    section: row.section?.trim() || (meta.section === 'General' ? '' : meta.section),
+    room: row.room?.trim() || undefined,
+    classKey: meta.classKey,
+  };
+}
+
+/**
+ * Load dynamic grades/classes from Supabase `classes` table.
+ * Merges with defaults if empty and reports permission issues gracefully.
+ */
+export async function fetchClassesFromSupabase(): Promise<{
+  classes: SchoolClassOption[];
+  error?: string;
+  isPermissionError?: boolean;
+}> {
+  try {
+    const { data, error } = await supabase.from('classes').select('*');
+    if (error) {
+      const perm = isSupabasePermissionError(error);
+      return {
+        classes: DEFAULT_CLASS_OPTIONS,
+        error: perm
+          ? 'Supabase permission denied for table "classes" (42501). Run the SQL grant to enable class management.'
+          : `Unable to load classes: ${error.message}`,
+        isPermissionError: perm,
+      };
+    }
+
+    const dbClasses = ((data || []) as RawSupabaseClass[])
+      .map(normalizeRawClassRow)
+      .filter((item): item is SchoolClassOption => item !== null);
+
+    if (dbClasses.length === 0) {
+      return { classes: DEFAULT_CLASS_OPTIONS };
+    }
+
+    // Deduplicate by label while keeping DB classes first
+    const seen = new Set<string>();
+    const merged: SchoolClassOption[] = [];
+    for (const item of [...dbClasses, ...DEFAULT_CLASS_OPTIONS]) {
+      const key = item.label.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(item);
+      }
+    }
+
+    return { classes: merged };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      classes: DEFAULT_CLASS_OPTIONS,
+      error: `Unable to load classes: ${message}`,
+      isPermissionError: isSupabasePermissionError(message),
+    };
+  }
+}
+
+/**
+ * Insert a manually added grade/class into Supabase `classes` table.
+ * Adapts smoothly across common column naming conventions.
+ */
+export async function addClassToSupabase(params: {
+  gradeName: string;
+  section?: string;
+  room?: string;
+}): Promise<SchoolClassOption> {
+  const grade = params.gradeName.trim();
+  const section = params.section?.trim() || '';
+  const room = params.room?.trim() || '';
+
+  if (!grade) {
+    throw new Error('Grade or class name is required.');
+  }
+
+  const label = section ? `${grade} · ${section}` : grade;
+  interface ClassInsertPayload {
+    name?: string;
+    grade?: string;
+    section?: string | null;
+    room?: string | null;
+    class_name?: string;
+  }
+
+  const candidatePayloads: ClassInsertPayload[] = [
+    { name: label, grade, section: section || null, room: room || null },
+    { name: label, grade, section: section || null },
+    { name: label },
+    { grade, section: section || null, room: room || null },
+    { grade, section: section || null },
+    { grade: label },
+    { class_name: label },
+  ];
+
+  let lastError: { code?: string; message: string } | null = null;
+
+  for (const payload of candidatePayloads) {
+    const { data, error } = await supabase
+      .from('classes')
+      .insert(payload)
+      .select()
+      .single();
+
+    if (!error && data) {
+      const normalized = normalizeRawClassRow(data as RawSupabaseClass, 0);
+      if (normalized) return normalized;
+      const meta = parseGradeMetadata(label);
+      return {
+        id: String((data as RawSupabaseClass).id ?? Date.now()),
+        label,
+        grade: meta.grade,
+        section,
+        room: room || undefined,
+        classKey: meta.classKey,
+      };
+    }
+
+    if (error) {
+      lastError = error;
+      if (isSupabasePermissionError(error)) {
+        throw new Error(
+          'Permission denied for table "classes" (42501). Run the SQL grant in Supabase SQL Editor first.',
+        );
+      }
+      // Retry with next candidate only on missing column / schema cache mismatch
+      const isSchemaColumnMismatch =
+        error.code === 'PGRST204' ||
+        error.code === '42703' ||
+        error.message.toLowerCase().includes('could not find');
+      if (!isSchemaColumnMismatch) {
+        throw new Error(`Failed to add grade/class: ${error.message}`);
+      }
+    }
+  }
+
+  throw new Error(`Failed to add grade/class: ${lastError?.message || 'Unknown schema error'}`);
+}
+
 /**
  * Fetch students and today's attendance logs from Supabase.
+ * Computes 4-state daily attendance status by comparing Morning Entry (gate_in) and Afternoon Exit (gate_out).
  */
 export async function fetchStudentsWithTodayAttendance(): Promise<{
   students: StudentRecord[];
@@ -182,7 +395,7 @@ export async function fetchStudentsWithTodayAttendance(): Promise<{
         students: [],
         recentScans: [],
         error: perm
-          ? `Supabase permission denied for table "students" (42501). Run GRANT SELECT/INSERT/UPDATE/DELETE for the anon role in Supabase SQL Editor.`
+          ? 'Supabase permission denied for table "students" (42501). Run GRANT SELECT/INSERT/UPDATE/DELETE for the anon role in Supabase SQL Editor.'
           : `Failed to fetch students: ${studentsError.message}`,
         isPermissionError: perm,
       };
@@ -227,18 +440,26 @@ export async function fetchStudentsWithTodayAttendance(): Promise<{
 
       const firstIn = studentLogs.find((l) => l.scan_type === 'gate_in');
       const lastOut = [...studentLogs].reverse().find((l) => l.scan_type === 'gate_out');
-      const latestLog = studentLogs[studentLogs.length - 1];
+
+      const hasMorning = Boolean(firstIn);
+      const hasAfternoon = Boolean(lastOut);
 
       let status: AttendanceStatus = 'absent';
-      if (latestLog) {
-        status = latestLog.scan_type === 'gate_out' ? 'left' : 'present';
+      if (hasMorning && hasAfternoon) {
+        status = 'present';
+      } else if (hasMorning && !hasAfternoon) {
+        status = 'no_afternoon';
+      } else if (!hasMorning && hasAfternoon) {
+        status = 'no_morning';
+      } else {
+        status = 'absent';
       }
 
       const checkInTime = firstIn
-        ? formatShortTime(new Date(firstIn.created_at || firstIn.scanned_at || Date.now()))
+        ? formatShortTime(new Date(firstIn.scanned_at || firstIn.created_at || Date.now()))
         : null;
       const checkOutTime = lastOut
-        ? formatShortTime(new Date(lastOut.created_at || lastOut.scanned_at || Date.now()))
+        ? formatShortTime(new Date(lastOut.scanned_at || lastOut.created_at || Date.now()))
         : null;
 
       return {
@@ -249,6 +470,7 @@ export async function fetchStudentsWithTodayAttendance(): Promise<{
         section: meta.section,
         classKey: meta.classKey,
         homeroom: meta.homeroom,
+        rawGradeLabel: meta.rawGradeLabel,
         avatarUrl: row.avatar_url || '',
         status,
         checkInTime,
@@ -263,13 +485,13 @@ export async function fetchStudentsWithTodayAttendance(): Promise<{
       .slice(0, 10)
       .map((log) => {
         const stu = studentById.get(log.student_id);
-        const ts = formatShortTime(new Date(log.created_at || log.scanned_at || Date.now()));
+        const ts = formatShortTime(new Date(log.scanned_at || log.created_at || Date.now()));
         const isMorning = log.scan_type !== 'gate_out';
         return {
           id: log.id,
           studentId: log.student_id,
           studentName: stu?.name || 'Student',
-          gradeHomeroom: stu ? `${stu.grade} · ${stu.homeroom}` : 'Oakridge Academy',
+          gradeHomeroom: stu ? stu.rawGradeLabel || `${stu.grade} · ${stu.homeroom}` : 'Andesha School',
           avatarUrl: stu?.avatarUrl || '',
           cameraFeedUrl: '',
           mode: isMorning ? 'morning' : 'afternoon',
@@ -341,7 +563,10 @@ export async function testSupabaseConnection(): Promise<{
 export async function enrollStudentWithEmbeddings(
   payload: EnrollStudentPayload,
 ): Promise<StudentRecord> {
-  const mapping = GRADE_SECTION_MAP[payload.gradeSectionValue] ?? GRADE_SECTION_MAP['10-204'];
+  const dbGrade =
+    LEGACY_GRADE_SECTION_MAP[payload.gradeSectionValue] ??
+    (payload.gradeSectionValue.trim() || 'Grade 10 · Section A');
+  const meta = parseGradeMetadata(dbGrade);
   const trimmedName = payload.name.trim();
   const trimmedCode = payload.studentCode.trim();
 
@@ -361,7 +586,7 @@ export async function enrollStudentWithEmbeddings(
         {
           student_code: trimmedCode,
           full_name: trimmedName,
-          grade: mapping.dbGrade,
+          grade: dbGrade,
         },
         { onConflict: 'student_code' },
       )
@@ -388,7 +613,6 @@ export async function enrollStudentWithEmbeddings(
 
   const studentId = studentRow.id;
 
-  // Replace existing embeddings for this student if re-enrolling
   const { error: deleteError } = await supabase
     .from('face_embeddings')
     .delete()
@@ -418,7 +642,6 @@ export async function enrollStudentWithEmbeddings(
         raw: embedError,
       });
 
-      // Fallback if schema uses `angle` instead of `angle_label`
       if (
         embedError.message.toLowerCase().includes('angle_label') ||
         embedError.code === 'PGRST204' ||
@@ -451,16 +674,240 @@ export async function enrollStudentWithEmbeddings(
     id: studentId,
     studentCode: trimmedCode,
     name: trimmedName,
-    grade: mapping.grade,
-    section: mapping.section,
-    classKey: mapping.classKey,
-    homeroom: mapping.homeroom,
+    grade: meta.grade,
+    section: meta.section,
+    classKey: meta.classKey,
+    homeroom: meta.homeroom,
+    rawGradeLabel: dbGrade,
     avatarUrl: '',
     status: 'absent',
     checkInTime: null,
     checkOutTime: null,
     faceEnrolled: true,
   };
+}
+
+export function parsePgVector(raw: unknown): number[] | null {
+  if (Array.isArray(raw)) {
+    const nums = raw.map(Number).filter((n) => Number.isFinite(n));
+    return nums.length > 0 ? nums : null;
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        const nums = parsed.map(Number).filter((n) => Number.isFinite(n));
+        return nums.length > 0 ? nums : null;
+      }
+    } catch {
+      const stripped = trimmed.replace(/^\[|\]$/g, '');
+      const nums = stripped
+        .split(',')
+        .map((s) => Number(s.trim()))
+        .filter((n) => Number.isFinite(n));
+      return nums.length > 0 ? nums : null;
+    }
+  }
+  return null;
+}
+
+export function normalizeEmbedding(raw: number[] | Float32Array): Float32Array | null {
+  const len = raw.length;
+  if (len === 0) return null;
+  let sumSq = 0;
+  for (let i = 0; i < len; i++) {
+    const v = raw[i];
+    sumSq += v * v;
+  }
+  if (sumSq <= 0) return null;
+  const invNorm = 1 / Math.sqrt(sumSq);
+  const out = new Float32Array(len);
+  for (let i = 0; i < len; i++) {
+    out[i] = raw[i] * invNorm;
+  }
+  return out;
+}
+
+/**
+ * Fetch all enrolled students' 3D face embeddings from Supabase into memory
+ * with pre-normalized unit vectors for <2ms local cosine similarity matching.
+ */
+export async function fetchCachedFaceEmbeddings(): Promise<{
+  embeddings: CachedFaceEmbedding[];
+  studentCount: number;
+  error?: string;
+  isPermissionError?: boolean;
+}> {
+  try {
+    const [studentsRes, embeddingsRes] = await Promise.all([
+      supabase.from('students').select('id, full_name, grade, avatar_url'),
+      supabase.from('face_embeddings').select('id, student_id, angle_label, embedding'),
+    ]);
+
+    if (studentsRes.error) {
+      const perm = isSupabasePermissionError(studentsRes.error);
+      return {
+        embeddings: [],
+        studentCount: 0,
+        error: `Unable to sync students for face matching: ${studentsRes.error.message}`,
+        isPermissionError: perm,
+      };
+    }
+
+    if (embeddingsRes.error) {
+      const perm = isSupabasePermissionError(embeddingsRes.error);
+      return {
+        embeddings: [],
+        studentCount: 0,
+        error: `Unable to sync face embeddings: ${embeddingsRes.error.message}`,
+        isPermissionError: perm,
+      };
+    }
+
+    const studentMap = new Map<string, RawSupabaseStudent>();
+    for (const s of (studentsRes.data || []) as RawSupabaseStudent[]) {
+      studentMap.set(s.id, s);
+    }
+
+    const cached: CachedFaceEmbedding[] = [];
+    const distinctStudents = new Set<string>();
+
+    for (const row of (embeddingsRes.data || []) as Array<{
+      id: string;
+      student_id: string;
+      angle_label?: string | null;
+      embedding: unknown;
+    }>) {
+      const stu = studentMap.get(row.student_id);
+      if (!stu) continue;
+
+      const parsed = parsePgVector(row.embedding);
+      if (!parsed) continue;
+      const unit = normalizeEmbedding(parsed);
+      if (!unit) continue;
+
+      const meta = parseGradeMetadata(stu.grade);
+      distinctStudents.add(stu.id);
+
+      cached.push({
+        id: row.id,
+        studentId: stu.id,
+        studentName: stu.full_name,
+        gradeHomeroom: stu.grade || `${meta.grade} · ${meta.homeroom}`,
+        avatarUrl: stu.avatar_url || '',
+        angleLabel: row.angle_label || 'front',
+        unitEmbedding: unit,
+      });
+    }
+
+    return {
+      embeddings: cached,
+      studentCount: distinctStudents.size,
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      embeddings: [],
+      studentCount: 0,
+      error: `Failed to sync face cache: ${message}`,
+      isPermissionError: isSupabasePermissionError(message),
+    };
+  }
+}
+
+/**
+ * Compute cosine similarity locally in JS against pre-normalized cached embeddings (<2ms).
+ */
+export function findBestLocalMatch(
+  liveEmbedding: number[],
+  cachedEmbeddings: CachedFaceEmbedding[],
+): LocalMatchCandidate | null {
+  if (cachedEmbeddings.length === 0 || liveEmbedding.length === 0) {
+    return null;
+  }
+
+  const liveUnit = normalizeEmbedding(liveEmbedding);
+  if (!liveUnit) return null;
+
+  let bestItem: CachedFaceEmbedding | null = null;
+  let bestSimilarity = -1;
+
+  for (let idx = 0; idx < cachedEmbeddings.length; idx++) {
+    const candidate = cachedEmbeddings[idx];
+    const targetUnit = candidate.unitEmbedding;
+    const len = liveUnit.length < targetUnit.length ? liveUnit.length : targetUnit.length;
+    if (len === 0) continue;
+
+    let dot = 0;
+    for (let j = 0; j < len; j++) {
+      dot += liveUnit[j] * targetUnit[j];
+    }
+
+    if (dot > bestSimilarity) {
+      bestSimilarity = dot;
+      bestItem = candidate;
+    }
+  }
+
+  if (!bestItem) return null;
+
+  return {
+    studentId: bestItem.studentId,
+    studentName: bestItem.studentName,
+    gradeHomeroom: bestItem.gradeHomeroom,
+    avatarUrl: bestItem.avatarUrl,
+    similarity: bestSimilarity,
+    matchedAngle: bestItem.angleLabel,
+  };
+}
+
+/**
+ * Insert a confirmed attendance scan into Supabase `attendance_logs` in the background,
+ * verifying no duplicate log exists for today from another kiosk terminal.
+ */
+export async function insertGateAttendanceLogBackground(params: {
+  studentId: string;
+  scanType: 'gate_in' | 'gate_out';
+  confidence: number;
+}): Promise<{ inserted: boolean; existingTime?: string }> {
+  const { studentId, scanType, confidence } = params;
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+
+  const { data: existingLogs, error: checkError } = await supabase
+    .from('attendance_logs')
+    .select('id, scanned_at')
+    .eq('student_id', studentId)
+    .eq('scan_type', scanType)
+    .gte('scanned_at', startOfToday.toISOString())
+    .order('scanned_at', { ascending: true })
+    .limit(1);
+
+  if (checkError) {
+    throw new Error(`Failed to verify daily attendance log: ${checkError.message}`);
+  }
+
+  if (Array.isArray(existingLogs) && existingLogs.length > 0) {
+    const existingTs = (existingLogs[0] as { scanned_at?: string }).scanned_at;
+    return {
+      inserted: false,
+      existingTime: formatShortTime(existingTs ? new Date(existingTs) : new Date()),
+    };
+  }
+
+  const { error: insertError } = await supabase.from('attendance_logs').insert({
+    student_id: studentId,
+    scan_type: scanType,
+    confidence: Number(confidence.toFixed(4)),
+  });
+
+  if (insertError) {
+    throw new Error(`Failed to log gate attendance: ${insertError.message}`);
+  }
+
+  return { inserted: true };
 }
 
 /**
@@ -505,7 +952,9 @@ export async function matchFaceAndRecordAttendance(params: {
   }
 
   const now = Date.now();
-  const lastScannedAt = lastScannedByStudent.get(matchedStudentId) ?? 0;
+  const scanType = mode === 'morning' ? 'gate_in' : 'gate_out';
+  const cooldownKey = `${matchedStudentId}:${scanType}`;
+  const lastScannedAt = lastScannedByStudent.get(cooldownKey) ?? 0;
   if (now - lastScannedAt < cooldownMs) {
     return {
       matched: true,
@@ -517,23 +966,14 @@ export async function matchFaceAndRecordAttendance(params: {
   const confidence = Number(
     ((topMatch.similarity ?? topMatch.confidence ?? 0.85) as number).toFixed(4),
   );
-  const scanType = mode === 'morning' ? 'gate_in' : 'gate_out';
 
-  const { error: insertError } = await supabase.from('attendance_logs').insert({
-    student_id: matchedStudentId,
-    scan_type: scanType,
-    confidence,
-  });
-
-  if (insertError) {
-    throw new Error(`Failed to log gate attendance: ${insertError.message}`);
-  }
-
-  lastScannedByStudent.set(matchedStudentId, now);
-
-  let matchedStudent = students.find((s) => s.id === matchedStudentId);
+  // Resolve student display details
+  const matchedStudent = students.find((s) => s.id === matchedStudentId);
   let studentName = topMatch.full_name || matchedStudent?.name;
-  let studentGradeRaw = topMatch.grade || (matchedStudent ? `${matchedStudent.grade} · ${matchedStudent.homeroom}` : '');
+  let studentGradeRaw =
+    topMatch.grade ||
+    matchedStudent?.rawGradeLabel ||
+    (matchedStudent ? `${matchedStudent.grade} · ${matchedStudent.homeroom}` : '');
 
   if (!studentName) {
     const { data: fetchedStu } = await supabase
@@ -548,26 +988,90 @@ export async function matchFaceAndRecordAttendance(params: {
   }
 
   const meta = parseGradeMetadata(studentGradeRaw);
-  const timeStr = formatShortTime(new Date(now));
+  const resolvedName = studentName || 'Enrolled Student';
+  const resolvedGrade = studentGradeRaw || `${meta.grade} · ${meta.homeroom}`;
   const isMorning = mode === 'morning';
+
+  // Enforce once-per-day Morning Entry and once-per-day Afternoon Exit
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+
+  const { data: existingLogs, error: checkError } = await supabase
+    .from('attendance_logs')
+    .select('id, scanned_at')
+    .eq('student_id', matchedStudentId)
+    .eq('scan_type', scanType)
+    .gte('scanned_at', startOfToday.toISOString())
+    .order('scanned_at', { ascending: true })
+    .limit(1);
+
+  if (checkError) {
+    throw new Error(`Failed to verify daily attendance log: ${checkError.message}`);
+  }
+
+  if (Array.isArray(existingLogs) && existingLogs.length > 0) {
+    const existingTs = (existingLogs[0] as { scanned_at?: string }).scanned_at;
+    const existingTime = formatShortTime(existingTs ? new Date(existingTs) : new Date(now));
+
+    lastScannedByStudent.set(cooldownKey, now);
+
+    const duplicateEvent: GateScanEvent = {
+      id: `dup-${now}`,
+      studentId: matchedStudentId,
+      studentName: resolvedName,
+      gradeHomeroom: resolvedGrade,
+      avatarUrl: matchedStudent?.avatarUrl || '',
+      cameraFeedUrl: '',
+      mode,
+      timestamp: existingTime,
+      statusLabel: isMorning
+        ? `Already Morning Entry Done · ${existingTime}`
+        : `Already Afternoon Exit Done · ${existingTime}`,
+      isDuplicate: true,
+    };
+
+    return {
+      matched: true,
+      cooldownSkipped: false,
+      alreadyScanned: true,
+      existingTime,
+      studentId: matchedStudentId,
+      confidence,
+      scanEvent: duplicateEvent,
+    };
+  }
+
+  const { error: insertError } = await supabase.from('attendance_logs').insert({
+    student_id: matchedStudentId,
+    scan_type: scanType,
+    confidence,
+  });
+
+  if (insertError) {
+    throw new Error(`Failed to log gate attendance: ${insertError.message}`);
+  }
+
+  lastScannedByStudent.set(cooldownKey, now);
+
+  const timeStr = formatShortTime(new Date(now));
 
   const scanEvent: GateScanEvent = {
     id: `scan-${now}`,
     studentId: matchedStudentId,
-    studentName: studentName || 'Enrolled Student',
-    gradeHomeroom: matchedStudent
-      ? `${matchedStudent.grade} · ${matchedStudent.homeroom}`
-      : `${meta.grade} · ${meta.homeroom}`,
+    studentName: resolvedName,
+    gradeHomeroom: resolvedGrade,
     avatarUrl: matchedStudent?.avatarUrl || '',
     cameraFeedUrl: '',
     mode,
     timestamp: timeStr,
     statusLabel: isMorning ? `Checked In · ${timeStr}` : `Checked Out · ${timeStr}`,
+    isDuplicate: false,
   };
 
   return {
     matched: true,
     cooldownSkipped: false,
+    alreadyScanned: false,
     studentId: matchedStudentId,
     confidence,
     scanEvent,
@@ -582,46 +1086,114 @@ export async function updateStudentStatusInSupabase(params: {
   status: AttendanceStatus;
 }): Promise<void> {
   const { studentId, status } = params;
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const todayIso = startOfToday.toISOString();
 
   if (status === 'absent') {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
     const { error: deleteError } = await supabase
       .from('attendance_logs')
       .delete()
       .eq('student_id', studentId)
-      .gte('scanned_at', startOfToday.toISOString());
+      .gte('scanned_at', todayIso);
     if (deleteError) {
       throw new Error(`Failed to clear attendance log: ${deleteError.message}`);
     }
     return;
   }
 
-  const scanType = status === 'left' ? 'gate_out' : 'gate_in';
-  const { error } = await supabase.from('attendance_logs').insert({
-    student_id: studentId,
-    scan_type: scanType,
-    confidence: 1.0,
-  });
+  if (status === 'no_afternoon') {
+    await supabase
+      .from('attendance_logs')
+      .delete()
+      .eq('student_id', studentId)
+      .eq('scan_type', 'gate_out')
+      .gte('scanned_at', todayIso);
 
-  if (error) {
-    throw new Error(`Failed to update attendance status: ${error.message}`);
+    const { data: existingIn } = await supabase
+      .from('attendance_logs')
+      .select('id')
+      .eq('student_id', studentId)
+      .eq('scan_type', 'gate_in')
+      .gte('scanned_at', todayIso)
+      .limit(1);
+
+    if (!existingIn || existingIn.length === 0) {
+      const { error } = await supabase.from('attendance_logs').insert({
+        student_id: studentId,
+        scan_type: 'gate_in',
+        confidence: 1.0,
+      });
+      if (error) throw new Error(`Failed to update morning status: ${error.message}`);
+    }
+    return;
+  }
+
+  if (status === 'no_morning') {
+    await supabase
+      .from('attendance_logs')
+      .delete()
+      .eq('student_id', studentId)
+      .eq('scan_type', 'gate_in')
+      .gte('scanned_at', todayIso);
+
+    const { data: existingOut } = await supabase
+      .from('attendance_logs')
+      .select('id')
+      .eq('student_id', studentId)
+      .eq('scan_type', 'gate_out')
+      .gte('scanned_at', todayIso)
+      .limit(1);
+
+    if (!existingOut || existingOut.length === 0) {
+      const { error } = await supabase.from('attendance_logs').insert({
+        student_id: studentId,
+        scan_type: 'gate_out',
+        confidence: 1.0,
+      });
+      if (error) throw new Error(`Failed to update afternoon status: ${error.message}`);
+    }
+    return;
+  }
+
+  // 'present': ensure both gate_in and gate_out exist today
+  const { data: todayLogs } = await supabase
+    .from('attendance_logs')
+    .select('scan_type')
+    .eq('student_id', studentId)
+    .gte('scanned_at', todayIso);
+
+  const hasIn = (todayLogs || []).some((l) => l.scan_type === 'gate_in');
+  const hasOut = (todayLogs || []).some((l) => l.scan_type === 'gate_out');
+
+  const toInsert: Array<{ student_id: string; scan_type: string; confidence: number }> = [];
+  if (!hasIn) toInsert.push({ student_id: studentId, scan_type: 'gate_in', confidence: 1.0 });
+  if (!hasOut) toInsert.push({ student_id: studentId, scan_type: 'gate_out', confidence: 1.0 });
+
+  if (toInsert.length > 0) {
+    const { error } = await supabase.from('attendance_logs').insert(toInsert);
+    if (error) {
+      throw new Error(`Failed to update attendance status: ${error.message}`);
+    }
   }
 }
 
 /**
- * Compute school-wide KPI counters from real Supabase students.
+ * Compute school-wide KPI counters from real Supabase students using 4 daily statuses.
  */
 export function computeSchoolKpis(students: StudentRecord[]): SchoolKpiSummary {
-  const presentCount = students.filter((s) => s.status === 'present').length;
+  const presentFullDay = students.filter((s) => s.status === 'present').length;
+  const noAfternoonCount = students.filter((s) => s.status === 'no_afternoon').length;
+  const noMorningCount = students.filter((s) => s.status === 'no_morning').length;
   const absentCount = students.filter((s) => s.status === 'absent').length;
-  const leftCount = students.filter((s) => s.status === 'left').length;
 
   return {
     totalStudents: students.length,
-    checkedInToday: presentCount,
-    notYetArrived: absentCount,
-    checkedOut: leftCount,
+    presentFullDay,
+    partialScan: noAfternoonCount + noMorningCount,
+    absentCount,
+    noAfternoonCount,
+    noMorningCount,
   };
 }
 
@@ -639,36 +1211,6 @@ export function computeClassSummary(
   return {
     present,
     absent,
-    text: `${present} Present · ${absent} Absent`,
+    text: `${present} Checked In · ${absent} Absent`,
   };
-}
-
-/**
- * Generate and download a CSV report of student attendance records.
- */
-export function downloadAttendanceCsv(students: StudentRecord[]): void {
-  const header = ['Student ID', 'Name', 'Grade', 'Section', 'Status', 'Check In', 'Check Out'];
-  const rows = students.map((s) => [
-    s.studentCode,
-    s.name,
-    s.grade,
-    s.section,
-    s.status === 'present' ? 'Present' : s.status === 'left' ? 'Left School' : 'Absent',
-    s.checkInTime ?? '-',
-    s.checkOutTime ?? '-',
-  ]);
-
-  const csvContent = [header, ...rows]
-    .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-    .join('\n');
-
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.setAttribute('download', `oakridge-attendance-${new Date().toISOString().slice(0, 10)}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
 }

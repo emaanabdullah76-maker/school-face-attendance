@@ -18,7 +18,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({
   name,
   avatarUrl,
   sizeClass = 'w-12 h-12',
-  borderClass = 'border border-light-outline-variant',
+  borderClass = 'border border-slate-200',
 }) => {
   const [hasError, setHasError] = useState(false);
   const showImage = Boolean(avatarUrl) && !hasError;
@@ -27,7 +27,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({
     <div
       role="img"
       aria-label={`Student avatar of ${name}`}
-      className={`${sizeClass} rounded-full overflow-hidden ${borderClass} bg-light-surface-container-low shrink-0 flex items-center justify-center`}
+      className={`${sizeClass} rounded-full overflow-hidden ${borderClass} bg-slate-100 shrink-0 flex items-center justify-center`}
     >
       {showImage ? (
         <img
@@ -38,7 +38,7 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({
           className="w-full h-full object-cover"
         />
       ) : (
-        <span className="font-label text-label-md text-light-on-primary-container bg-light-primary-container w-full h-full flex items-center justify-center select-none">
+        <span className="font-label text-xs font-semibold text-blue-800 bg-blue-50 w-full h-full flex items-center justify-center select-none">
           {getInitials(name)}
         </span>
       )}

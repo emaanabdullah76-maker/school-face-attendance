@@ -30,36 +30,37 @@ export const SupabasePermissionBanner: React.FC = () => {
     <section
       role="alert"
       aria-label="Supabase permissions required"
-      className="rounded-lg bg-amber-container/70 border border-amber/40 text-on-amber-container p-gutter-md flex flex-col gap-gutter-sm shadow-sm"
+      className="rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 p-4 flex flex-col gap-3 shadow-sm"
     >
-      <div className="flex items-start gap-gutter-sm">
-        <span className="material-symbols-outlined text-[20px] shrink-0 mt-0.5" aria-hidden="true">
+      <div className="flex items-start gap-2.5">
+        <span className="material-symbols-outlined text-[20px] text-amber-700 shrink-0 mt-0.5" aria-hidden="true">
           lock
         </span>
         <div className="flex flex-col gap-1 min-w-0">
-          <h2 className="font-title text-title-md leading-tight">
+          <h2 className="font-title text-base font-bold leading-tight">
             Supabase Permissions Needed (42501)
           </h2>
-          <p className="font-body text-[13px] leading-snug">
+          <p className="font-body text-xs leading-relaxed text-amber-900">
             Connected to Supabase, but the <code className="font-mono">anon</code> role needs table
             privileges on <code className="font-mono">students</code>,{' '}
-            <code className="font-mono">face_embeddings</code>, and{' '}
-            <code className="font-mono">attendance_logs</code>. Run this in your Supabase SQL Editor:
+            <code className="font-mono">face_embeddings</code>,{' '}
+            <code className="font-mono">attendance_logs</code>, and{' '}
+            <code className="font-mono">classes</code>. Run this in your Supabase SQL Editor:
           </p>
         </div>
       </div>
 
-      <pre className="rounded-md bg-light-inverse-surface text-light-inverse-on-surface p-gutter-sm font-mono text-[11px] leading-relaxed overflow-x-auto select-all">
+      <pre className="rounded-xl bg-slate-900 text-slate-100 p-3 font-mono text-[11px] leading-relaxed overflow-x-auto select-all">
         {SUPABASE_ANON_GRANT_SQL}
       </pre>
 
-      <div className="flex items-center justify-between gap-gutter-sm flex-wrap">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <button
           type="button"
           onClick={handleCopySql}
-          className="inline-flex items-center gap-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant px-gutter-md py-gutter-xs font-label text-label-md hover:bg-light-surface-container-low transition-colors min-h-[34px]"
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white text-slate-900 border border-slate-300 px-4 py-2 font-label text-xs font-semibold hover:bg-slate-100 transition-colors min-h-[42px]"
         >
-          <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
             {copied ? 'check' : 'content_copy'}
           </span>
           <span>{copied ? 'SQL Copied' : 'Copy SQL'}</span>
@@ -69,9 +70,9 @@ export const SupabasePermissionBanner: React.FC = () => {
           type="button"
           disabled={dbConnectionStatus.checking}
           onClick={handleRetry}
-          className="inline-flex items-center gap-gutter-xs rounded-full bg-light-primary text-light-on-primary px-gutter-md py-gutter-xs font-label text-label-md hover:opacity-90 transition-opacity min-h-[34px] disabled:opacity-60"
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 text-white px-4 py-2 font-label text-xs font-semibold hover:bg-blue-700 transition-colors min-h-[42px] disabled:opacity-60"
         >
-          <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
             refresh
           </span>
           <span>{dbConnectionStatus.checking ? 'Checking...' : 'Retry Connection'}</span>

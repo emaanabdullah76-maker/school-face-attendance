@@ -126,7 +126,7 @@ export const CameraFeedVisual: React.FC<CameraFeedVisualProps> = ({
 
   return (
     <div
-      className="absolute inset-0 w-full h-full overflow-hidden bg-light-inverse-surface"
+      className="absolute inset-0 w-full h-full overflow-hidden bg-slate-950"
       style={tiltWrapperStyle}
     >
       <video
@@ -147,49 +147,48 @@ export const CameraFeedVisual: React.FC<CameraFeedVisualProps> = ({
             e.stopPropagation();
             onEnableRequest?.();
           }}
-          className="absolute inset-0 w-full h-full flex flex-col items-center justify-center gap-gutter-sm bg-light-surface-container-low text-light-on-surface-variant p-gutter-md text-center hover:bg-light-surface-container/60 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-light-primary"
+          className="absolute inset-0 w-full h-full flex flex-col items-center justify-center gap-3 bg-slate-900 text-slate-200 p-6 text-center hover:bg-slate-800/90 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
         >
-          <div className="w-12 h-12 rounded-full bg-light-surface-container text-light-on-surface-variant flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
+          <div className="w-14 h-14 rounded-2xl bg-slate-800 border border-slate-700 text-slate-200 flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-[26px]" aria-hidden="true">
               videocam_off
             </span>
           </div>
-          <span className="font-label text-label-md text-light-on-surface max-w-[160px] leading-snug">
+          <span className="font-label text-sm font-semibold text-white max-w-[220px] leading-snug">
             Camera is off — tap to start
           </span>
         </button>
       )}
 
       {status === 'requesting' && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-gutter-sm bg-light-surface-container-low text-light-on-surface-variant p-gutter-md text-center">
-          <span
-            className="material-symbols-outlined text-[32px] text-light-primary"
-            aria-hidden="true"
-          >
-            videocam
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-900 text-slate-200 p-6 text-center">
+          <div className="w-12 h-12 rounded-2xl bg-blue-600/20 text-blue-400 flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-[26px]" aria-hidden="true">
+              videocam
+            </span>
+          </div>
+          <span className="font-label text-sm font-medium text-slate-200">
+            Connecting to live camera...
           </span>
-          <span className="font-label text-label-md">Connecting to live camera...</span>
         </div>
       )}
 
       {status === 'denied' && (
         <div
           role="status"
-          className="absolute inset-0 flex flex-col items-center justify-center gap-gutter-sm bg-light-surface-container-low text-light-on-surface p-gutter-md text-center"
+          className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-900 text-white p-6 text-center"
         >
-          <div className="w-11 h-11 rounded-full bg-light-error-container text-light-on-error-container flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+          <div className="w-12 h-12 rounded-2xl bg-red-500/20 text-red-300 flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
               videocam_off
             </span>
           </div>
-          <div className="flex flex-col gap-gutter-xs max-w-[240px]">
-            <p className="font-label text-label-md text-light-on-surface">
+          <div className="flex flex-col gap-1 max-w-[260px]">
+            <p className="font-label text-sm font-semibold text-white">
               {compact ? 'Camera Unavailable' : 'Live Camera Feed Unavailable'}
             </p>
             {!compact && (
-              <p className="font-body text-[12px] leading-relaxed text-light-on-surface-variant">
-                {errorMessage}
-              </p>
+              <p className="font-body text-xs leading-relaxed text-slate-300">{errorMessage}</p>
             )}
           </div>
           <button
@@ -198,9 +197,9 @@ export const CameraFeedVisual: React.FC<CameraFeedVisualProps> = ({
               e.stopPropagation();
               setRetryCount((c) => c + 1);
             }}
-            className="inline-flex items-center gap-gutter-xs rounded-full bg-light-primary text-light-on-primary px-gutter-md py-gutter-xs font-label text-label-md hover:opacity-90 transition-opacity min-h-[36px]"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 text-white px-4 py-2.5 font-label text-xs font-semibold hover:bg-blue-700 transition-colors min-h-[42px]"
           >
-            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
               refresh
             </span>
             <span>Retry Camera</span>

@@ -5,6 +5,11 @@ export interface FacePoseResult {
   yaw: number; // degrees: negative = turn left, positive = turn right
   pitch: number; // degrees: negative = tilt up, positive = tilt down
   score: number;
+  boxScore: number;
+  faceScore: number;
+  boxWidth: number;
+  boxHeight: number;
+  boxRatio: number; // minimum normalized dimension (0..1) relative to video frame
 }
 
 const humanConfig: Partial<Config> = {
@@ -12,7 +17,7 @@ const humanConfig: Partial<Config> = {
   modelBasePath: 'https://cdn.jsdelivr.net/npm/@vladmandic/human/models/',
   async: true,
   warmup: 'none',
-  cacheSensitivity: 0.7,
+  cacheSensitivity: 0.45,
   filter: {
     enabled: true,
     equalization: false,
@@ -52,8 +57,20 @@ export async function getHumanInstance(): Promise<Human> {
 }
 
 /**
- * Detect primary face from a live HTMLVideoElement and return its 1024-D embedding
- * along with 3D head pose rotation (yaw and pitch in degrees).
+ * Eagerly loads and warms up @vladmandic/human models on app startup
+ * so camera recognition starts immediately without model-loading lag.
+ */
+export function preloadFaceAi(): Promise<Human> {
+  return getHumanInstance();
+}
+
+export function isFaceAiReady(): boolean {
+  return humanInstance !== null;
+}
+
+/**
+ * Detect primary face from a live HTMLVideoElement and return its 1024-D embedding,
+ * 3D head pose rotation (yaw and pitch in degrees), and frame quality scores.
  */
 export async function detectFaceAndPose(
   videoElement: HTMLVideoElement,
@@ -81,10 +98,22 @@ export async function detectFaceAndPose(
   const yaw = Math.round(((yawRad * 180) / Math.PI) * 10) / 10;
   const pitch = Math.round(((pitchRad * 180) / Math.PI) * 10) / 10;
 
+  const boxScore = face.boxScore ?? face.score ?? 0;
+  const faceScore = face.faceScore ?? face.score ?? 0;
+  const boxWidth = face.box?.[2] ?? face.size?.[0] ?? 0;
+  const boxHeight = face.box?.[3] ?? face.size?.[1] ?? 0;
+  const rawW = face.boxRaw?.[2] ?? (videoElement.videoWidth > 0 ? boxWidth / videoElement.videoWidth : 0);
+  const rawH = face.boxRaw?.[3] ?? (videoElement.videoHeight > 0 ? boxHeight / videoElement.videoHeight : 0);
+
   return {
     embedding: Array.from(face.embedding),
     yaw,
     pitch,
-    score: face.score ?? face.faceScore ?? 0.9,
+    score: face.score ?? faceScore ?? 0.9,
+    boxScore,
+    faceScore,
+    boxWidth,
+    boxHeight,
+    boxRatio: Math.min(rawW, rawH),
   };
 }

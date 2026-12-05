@@ -12,6 +12,11 @@
   --color-amber-container: #FEF3C7;
   --color-on-amber-container: #92400E;
 
+  --color-orange: #C2410C;
+  --color-on-orange: #FFFFFF;
+  --color-orange-container: #FFEDD5;
+  --color-on-orange-container: #9A3412;
+
   --color-light-primary: #2563EB;
   --color-light-on-primary: #FFFFFF;
   --color-light-primary-container: #DBEAFE;
@@ -67,9 +72,12 @@
   --radius-xl: 24px;
 }
 
-/* Material Symbols helper matching Stitch */
+/* Material Symbols helper */
 .material-symbols-outlined {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   width: 1em;
   height: 1em;
   line-height: 1 !important;
@@ -78,6 +86,7 @@
   white-space: nowrap;
   direction: ltr;
   vertical-align: middle;
+  user-select: none;
   font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
 }
 

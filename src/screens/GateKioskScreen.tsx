@@ -3,8 +3,16 @@ import { CameraFeedVisual, CameraStatus } from '../components/CameraFeedVisual';
 import { OakridgeShieldLogo } from '../components/OakridgeShieldLogo';
 import { StudentAvatar } from '../components/StudentAvatar';
 import { SupabasePermissionBanner } from '../components/SupabasePermissionBanner';
+import { APP_CONFIG } from '../config/appConfig';
 import { useAttendance } from '../context/AttendanceContext';
-import { detectFaceAndPose, getHumanInstance } from '../lib/faceAi';
+import { findBestLocalMatch } from '../lib/attendanceService';
+import {
+  announceAlreadyScanned,
+  announceGateScan,
+  unlockAudioEngine,
+} from '../lib/audioFeedback';
+import { detectFaceAndPose } from '../lib/faceAi';
+import { GateScanEvent } from '../types/attendance';
 
 function formatLiveClock(date: Date): string {
   const hrs24 = date.getHours();
@@ -24,16 +32,44 @@ function formatShortDate(date: Date): string {
 }
 
 export const GateKioskScreen: React.FC = () => {
-  const { gateMode, setGateMode, currentTime, lastScan, matchAndLogFace } = useAttendance();
+  const {
+    gateMode,
+    setGateMode,
+    currentTime,
+    lastScan,
+    cachedEmbeddings,
+    cachedFaceStudentCount,
+    isSyncingFaces,
+    facesCacheError,
+    syncFacesCache,
+    aiModelReady,
+    aiModelError,
+    confirmLocalFaceMatch,
+    isMuted,
+    toggleMute,
+  } = useAttendance();
 
   const [scanFlash, setScanFlash] = useState(false);
   const [cameraEnabled, setCameraEnabled] = useState(true);
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('requesting');
-  const [recognitionStatus, setRecognitionStatus] = useState<string>('Initializing 3D Face AI...');
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [floatingPopup, setFloatingPopup] = useState<GateScanEvent | null>(null);
+  const [recognitionStatus, setRecognitionStatus] = useState<string>(
+    aiModelReady ? 'Ready — fast 300ms scan' : 'Warming up 3D Face AI...',
+  );
   const [recognitionError, setRecognitionError] = useState<string | null>(null);
 
   const videoElRef = useRef<HTMLVideoElement | null>(null);
   const isScanningRef = useRef(false);
+  const popupTimerRef = useRef<number | null>(null);
+  const consecutiveMatchRef = useRef<{ studentId: string; similarity: number } | null>(null);
+  const cachedEmbeddingsRef = useRef(cachedEmbeddings);
+  const confirmLocalMatchRef = useRef(confirmLocalFaceMatch);
+  const isMutedRef = useRef(isMuted);
+
+  cachedEmbeddingsRef.current = cachedEmbeddings;
+  confirmLocalMatchRef.current = confirmLocalFaceMatch;
+  isMutedRef.current = isMuted;
 
   const isMorning = gateMode === 'morning';
 
@@ -41,28 +77,52 @@ export const GateKioskScreen: React.FC = () => {
     videoElRef.current = el;
   }, []);
 
-  // Preload Human models on mount
+  const showFloatingStudentPopup = useCallback((scanEvent: GateScanEvent) => {
+    if (popupTimerRef.current !== null) {
+      window.clearTimeout(popupTimerRef.current);
+    }
+    setFloatingPopup(scanEvent);
+    popupTimerRef.current = window.setTimeout(() => {
+      setFloatingPopup(null);
+      popupTimerRef.current = null;
+    }, 4000);
+  }, []);
+
   useEffect(() => {
-    let mounted = true;
-    getHumanInstance()
-      .then(() => {
-        if (mounted) {
-          setRecognitionStatus('Ready — scanning every 1.5s');
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setRecognitionError('Failed to load 3D Face AI models.');
-        }
-      });
     return () => {
-      mounted = false;
+      if (popupTimerRef.current !== null) {
+        window.clearTimeout(popupTimerRef.current);
+      }
     };
   }, []);
 
-  // Live 1.5s recognition loop while camera is ON and active
+  // Support Escape key to exit fullscreen camera
+  useEffect(() => {
+    if (!isExpanded) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsExpanded(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isExpanded]);
+
+  // Reset consecutive frame confirmation when switching Morning/Afternoon mode
+  useEffect(() => {
+    consecutiveMatchRef.current = null;
+  }, [gateMode]);
+
+  useEffect(() => {
+    if (aiModelError) {
+      setRecognitionError(aiModelError);
+    } else if (aiModelReady && cameraEnabled && cameraStatus === 'active') {
+      setRecognitionStatus('Ready — scanning for face...');
+    }
+  }, [aiModelReady, aiModelError, cameraEnabled, cameraStatus]);
+
+  // Fast 300ms live recognition loop against in-memory cachedEmbeddings (<2ms matching)
   useEffect(() => {
     if (!cameraEnabled || cameraStatus !== 'active') {
+      consecutiveMatchRef.current = null;
       if (!cameraEnabled) {
         setRecognitionStatus('Camera is off');
       }
@@ -83,24 +143,84 @@ export const GateKioskScreen: React.FC = () => {
         if (cancelled) return;
 
         if (!pose) {
+          consecutiveMatchRef.current = null;
           setRecognitionStatus('Scanning for face...');
           return;
         }
 
-        setRecognitionStatus('Face detected — verifying...');
-        const matchResult = await matchAndLogFace(pose.embedding);
+        // Skip blurry, low-confidence, or too-distant faces
+        const isSmallOrBlurry =
+          pose.boxScore < 0.75 ||
+          pose.faceScore < 0.55 ||
+          pose.boxWidth < 80 ||
+          pose.boxHeight < 80 ||
+          pose.boxRatio < 0.14;
+
+        if (isSmallOrBlurry) {
+          consecutiveMatchRef.current = null;
+          setRecognitionStatus('Move closer & look clearly at camera');
+          return;
+        }
+
+        const currentCache = cachedEmbeddingsRef.current;
+        if (currentCache.length === 0) {
+          consecutiveMatchRef.current = null;
+          setRecognitionStatus('No enrolled faces cached — tap Sync Faces');
+          return;
+        }
+
+        const bestMatch = findBestLocalMatch(pose.embedding, currentCache);
+
+        if (!bestMatch || bestMatch.similarity < 0.6) {
+          consecutiveMatchRef.current = null;
+          setRecognitionStatus('Unrecognized face — please enroll');
+          return;
+        }
+
+        // High-accuracy confirmation: 1 frame >= 0.72 OR 2 consecutive frames >= 0.60
+        let confirmed = bestMatch.similarity >= 0.72;
+        if (!confirmed) {
+          const prev = consecutiveMatchRef.current;
+          if (prev && prev.studentId === bestMatch.studentId) {
+            confirmed = true;
+          } else {
+            consecutiveMatchRef.current = {
+              studentId: bestMatch.studentId,
+              similarity: bestMatch.similarity,
+            };
+            setRecognitionStatus('Hold steady — verifying face...');
+            return;
+          }
+        }
+
+        consecutiveMatchRef.current = null;
+
+        // Instant synchronous confirmation + optimistic UI + background Supabase log
+        const matchResult = confirmLocalMatchRef.current(bestMatch);
         if (cancelled) return;
 
         if (matchResult.matched && matchResult.cooldownSkipped) {
           setRecognitionStatus('Verified recently (10s cooldown)');
+        } else if (matchResult.matched && matchResult.alreadyScanned && matchResult.scanEvent) {
+          setRecognitionStatus(matchResult.scanEvent.statusLabel);
+          showFloatingStudentPopup(matchResult.scanEvent);
+          announceAlreadyScanned({
+            studentName: matchResult.scanEvent.studentName,
+            mode: matchResult.scanEvent.mode,
+            muted: isMutedRef.current,
+          });
         } else if (matchResult.matched && matchResult.scanEvent) {
           setScanFlash(true);
-          window.setTimeout(() => setScanFlash(false), 600);
+          window.setTimeout(() => setScanFlash(false), 500);
           setRecognitionStatus(
-            `Matched ${matchResult.scanEvent.studentName} (${Math.round((matchResult.confidence ?? 0.9) * 100)}%)`,
+            `Matched ${matchResult.scanEvent.studentName} (${Math.round(bestMatch.similarity * 100)}%)`,
           );
-        } else {
-          setRecognitionStatus('Unrecognized face — please enroll');
+          showFloatingStudentPopup(matchResult.scanEvent);
+          announceGateScan({
+            studentName: matchResult.scanEvent.studentName,
+            mode: matchResult.scanEvent.mode,
+            muted: isMutedRef.current,
+          });
         }
         setRecognitionError(null);
       } catch (err) {
@@ -114,62 +234,75 @@ export const GateKioskScreen: React.FC = () => {
       }
     };
 
-    const intervalId = window.setInterval(runCheck, 1500);
+    const intervalId = window.setInterval(runCheck, 300);
     return () => {
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [cameraEnabled, cameraStatus, matchAndLogFace]);
+  }, [cameraEnabled, cameraStatus, showFloatingStudentPopup]);
+
+  const handleToggleExpand = () => {
+    unlockAudioEngine();
+    setIsExpanded((prev) => !prev);
+  };
+
+  const handleToggleCamera = () => {
+    unlockAudioEngine();
+    setCameraEnabled((prev) => !prev);
+  };
+
+  const handleManualSyncFaces = () => {
+    unlockAudioEngine();
+    void syncFacesCache();
+  };
 
   return (
-    <div className="w-full max-w-md mx-auto flex flex-col gap-gutter-md">
-      {/* Top Bar: School Logo & Name + Live Digital Clock + Full-Width Mode Toggle Pill */}
-      <header className="flex flex-col gap-gutter-sm bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md shadow-sm">
-        <div className="flex items-center justify-between gap-gutter-sm">
-          {/* Left: School Logo & Name */}
-          <div className="flex items-center gap-gutter-sm min-w-0">
+    <div className="w-full max-w-lg mx-auto flex flex-col gap-4">
+      {/* Top Card: School Info + Live Clock + Mode Toggle */}
+      <header className="flex flex-col gap-3.5 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <OakridgeShieldLogo />
             <div className="flex flex-col min-w-0">
-              <span className="font-body text-body-lg text-light-on-surface leading-tight truncate">
-                Oakridge Academy
+              <span className="font-title text-lg font-bold text-slate-900 leading-tight truncate">
+                {APP_CONFIG.schoolName}
               </span>
-              <span className="font-label text-label-md text-light-on-surface-variant">
-                North Gate
+              <span className="font-label text-xs text-slate-500">
+                {APP_CONFIG.gateName} · Gate Kiosk
               </span>
             </div>
           </div>
 
-          {/* Right: Live Digital Clock */}
           <div className="flex flex-col items-end shrink-0">
             <time
               dateTime={currentTime.toISOString()}
-              className="font-display text-display-md-mobile text-light-on-surface tabular-nums tracking-tight"
+              className="font-display text-lg sm:text-2xl font-semibold text-slate-900 tabular-nums tracking-tight"
             >
               {formatLiveClock(currentTime)}
             </time>
-            <span className="font-label text-label-md text-light-on-surface-variant">
+            <span className="font-label text-xs text-slate-500">
               {formatShortDate(currentTime)}
             </span>
           </div>
         </div>
 
-        {/* Mode Toggle Pill */}
+        {/* Morning Entry / Afternoon Exit Toggle */}
         <div
           role="group"
           aria-label="Gate attendance mode"
-          className="grid grid-cols-2 items-center p-gutter-xs rounded-full bg-light-surface-container-low border border-light-outline-variant gap-gutter-xs"
+          className="grid grid-cols-2 items-center p-1 rounded-xl bg-slate-100 border border-slate-200 gap-1"
         >
           <button
             type="button"
             aria-pressed={isMorning}
             onClick={() => setGateMode('morning')}
-            className={`inline-flex items-center justify-center gap-gutter-xs rounded-full px-gutter-sm py-gutter-sm font-label text-label-md transition-colors duration-150 ease-out min-h-[40px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary ${
+            className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 font-label text-sm font-semibold transition-colors duration-150 min-h-[46px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
               isMorning
-                ? 'bg-light-primary text-light-on-primary shadow-sm'
-                : 'bg-transparent text-light-on-surface-variant hover:text-light-on-surface'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'bg-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
-            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
               wb_twilight
             </span>
             <span>Morning Entry</span>
@@ -179,13 +312,13 @@ export const GateKioskScreen: React.FC = () => {
             type="button"
             aria-pressed={!isMorning}
             onClick={() => setGateMode('afternoon')}
-            className={`inline-flex items-center justify-center gap-gutter-xs rounded-full px-gutter-sm py-gutter-sm font-label text-label-md transition-colors duration-150 ease-out min-h-[40px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber ${
+            className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 font-label text-sm font-semibold transition-colors duration-150 min-h-[46px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 ${
               !isMorning
-                ? 'bg-amber text-on-amber shadow-sm'
-                : 'bg-transparent text-light-on-surface-variant hover:text-light-on-surface'
+                ? 'bg-amber-600 text-white shadow-sm'
+                : 'bg-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
-            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
               wb_sunny
             </span>
             <span>Afternoon Exit</span>
@@ -193,102 +326,253 @@ export const GateKioskScreen: React.FC = () => {
         </div>
       </header>
 
-      {/* Main Portrait Live Camera Viewfinder */}
-      <div className="relative w-full min-h-[480px] aspect-[3/4] rounded-lg overflow-hidden border border-light-outline-variant bg-light-surface-container-low shadow-lg">
-        <CameraFeedVisual
-          alt="Live gate webcam feed"
-          enabled={cameraEnabled}
-          onEnableRequest={() => setCameraEnabled(true)}
-          onVideoElement={handleVideoElement}
-          onStatusChange={setCameraStatus}
+      {/* Backdrop when camera is expanded */}
+      {isExpanded && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm"
+          aria-hidden="true"
         />
+      )}
 
-        {/* Top-left live feed status pill */}
-        <div className="absolute top-gutter-md left-gutter-md z-20 inline-flex items-center gap-gutter-sm rounded-full bg-light-inverse-surface/85 text-light-inverse-on-surface px-gutter-md py-gutter-xs pointer-events-none">
-          <span
-            role="status"
-            aria-label={cameraEnabled ? 'Camera active' : 'Camera off'}
-            className={`inline-block w-2.5 h-2.5 rounded-full ${
-              cameraEnabled ? 'bg-success' : 'bg-light-outline'
-            }`}
-          />
-          <span className="font-label text-label-md text-light-inverse-on-surface">
-            {cameraEnabled ? 'LIVE · CAMERA 01' : 'OFF · CAMERA 01'}
-          </span>
-        </div>
-
-        {/* Top-right Camera On/Off Toggle Pill */}
-        <button
-          type="button"
-          aria-pressed={cameraEnabled}
-          aria-label={cameraEnabled ? 'Turn camera off' : 'Turn camera on'}
-          onClick={() => setCameraEnabled((prev) => !prev)}
-          className={`absolute top-gutter-md right-gutter-md z-20 inline-flex items-center gap-gutter-xs rounded-full px-gutter-md py-gutter-xs font-label text-label-md shadow-sm transition-colors duration-150 ease-out min-h-[34px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary ${
-            cameraEnabled
-              ? 'bg-light-inverse-surface/85 text-light-inverse-on-surface hover:bg-light-inverse-surface'
-              : 'bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container-low'
-          }`}
-        >
-          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-            {cameraEnabled ? 'videocam' : 'videocam_off'}
-          </span>
-          <span>{cameraEnabled ? 'Camera On' : 'Camera Off'}</span>
-        </button>
-
-        {/* Center Face ID Style Glowing Alignment Ring */}
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
-          <div
-            className={`relative w-52 h-52 rounded-full border-2 flex items-center justify-center transition-all duration-150 ease-out ${
-              !cameraEnabled
-                ? 'border-light-outline-variant/70'
-                : isMorning
-                  ? 'border-light-primary/80 face-ring-glow-blue'
-                  : 'border-amber/80 face-ring-glow-amber'
-            } ${scanFlash ? 'scale-105' : ''}`}
-          >
-            <div className="w-44 h-44 rounded-full border border-dashed border-light-surface-bright/60" />
-          </div>
-        </div>
-
-        {/* Bottom-center live recognition status pill */}
-        {cameraEnabled && cameraStatus === 'active' && (
-          <div className="absolute bottom-gutter-md left-1/2 -translate-x-1/2 z-20 pointer-events-none">
-            <span className="inline-flex items-center rounded-full bg-light-inverse-surface/85 text-light-inverse-on-surface px-gutter-md py-gutter-xs font-label text-[11px] whitespace-nowrap">
-              {recognitionStatus}
+      {/* Camera Card with Dedicated Toolbar Header + Unobstructed Viewfinder */}
+      <div
+        className={
+          isExpanded
+            ? 'fixed inset-2 sm:inset-4 z-50 rounded-2xl overflow-hidden border border-slate-700 bg-slate-950 shadow-2xl flex flex-col'
+            : 'rounded-2xl overflow-hidden border border-slate-200 bg-slate-950 shadow-sm flex flex-col'
+        }
+      >
+        {/* Structured Top Control Bar — Never overlaps face or hides text */}
+        <div className="shrink-0 bg-slate-900 border-b border-slate-800 px-3 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+          <div className="inline-flex items-center gap-2 text-white min-w-0">
+            <span
+              role="status"
+              aria-label={cameraEnabled ? 'Camera active' : 'Camera off'}
+              className={`inline-block w-2.5 h-2.5 rounded-full shrink-0 ${
+                cameraEnabled ? 'bg-emerald-400' : 'bg-slate-500'
+              }`}
+            />
+            <span className="font-label text-xs font-semibold whitespace-nowrap">
+              {cameraEnabled
+                ? isExpanded
+                  ? `${isMorning ? 'Morning Entry' : 'Afternoon Exit'} · ${formatLiveClock(currentTime)}`
+                  : `Live Camera · ${cachedFaceStudentCount} Faces`
+                : 'Camera Off'}
             </span>
           </div>
-        )}
+
+          <div className="flex items-center gap-2 flex-wrap">
+            {isExpanded && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setGateMode(isMorning ? 'afternoon' : 'morning')}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 min-h-[40px] font-label text-xs font-semibold transition-colors whitespace-nowrap ${
+                    isMorning
+                      ? 'bg-blue-600 text-white hover:bg-blue-700'
+                      : 'bg-amber-600 text-white hover:bg-amber-700'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                    {isMorning ? 'wb_twilight' : 'wb_sunny'}
+                  </span>
+                  <span>{isMorning ? 'Morning' : 'Afternoon'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={toggleMute}
+                  aria-label={isMuted ? 'Unmute audio' : 'Mute audio'}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 border border-slate-700 text-white px-3 min-h-[40px] font-label text-xs font-semibold hover:bg-slate-700 transition-colors whitespace-nowrap"
+                >
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                    {isMuted ? 'volume_off' : 'volume_up'}
+                  </span>
+                  <span>{isMuted ? 'Muted' : 'Sound'}</span>
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={handleManualSyncFaces}
+              disabled={isSyncingFaces}
+              title="Refresh cached 3D face embeddings from Supabase"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 border border-slate-700 text-white px-3 min-h-[40px] font-label text-xs font-semibold hover:bg-slate-700 transition-colors whitespace-nowrap disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
+              <span
+                className={`material-symbols-outlined text-[16px] ${
+                  isSyncingFaces ? 'animate-spin' : ''
+                }`}
+                aria-hidden="true"
+              >
+                sync
+              </span>
+              <span>{isSyncingFaces ? 'Syncing...' : 'Sync Faces'}</span>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={cameraEnabled}
+              aria-label={cameraEnabled ? 'Turn camera off' : 'Turn camera on'}
+              onClick={handleToggleCamera}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 min-h-[40px] font-label text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                cameraEnabled
+                  ? 'bg-slate-800 border border-slate-700 text-white hover:bg-slate-700'
+                  : 'bg-blue-600 text-white hover:bg-blue-700'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                {cameraEnabled ? 'videocam' : 'videocam_off'}
+              </span>
+              <span>{cameraEnabled ? 'Camera On' : 'Camera Off'}</span>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={isExpanded}
+              aria-label={isExpanded ? 'Exit fullscreen camera' : 'Expand camera'}
+              onClick={handleToggleExpand}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 min-h-[40px] bg-white text-slate-900 hover:bg-slate-100 font-label text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            >
+              <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                {isExpanded ? 'fullscreen_exit' : 'fullscreen'}
+              </span>
+              <span>{isExpanded ? 'Exit' : 'Expand'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Live Video Frame Area */}
+        <div
+          className={
+            isExpanded
+              ? 'relative flex-1 w-full overflow-hidden bg-slate-950'
+              : 'relative w-full min-h-[440px] aspect-[3/4] overflow-hidden bg-slate-950'
+          }
+        >
+          <CameraFeedVisual
+            alt="Live gate webcam feed"
+            enabled={cameraEnabled}
+            onEnableRequest={() => {
+              unlockAudioEngine();
+              setCameraEnabled(true);
+            }}
+            onVideoElement={handleVideoElement}
+            onStatusChange={setCameraStatus}
+          />
+
+          {/* Center Face ID Alignment Ring */}
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+            <div
+              className={`relative ${
+                isExpanded ? 'w-64 h-64 sm:w-72 sm:h-72' : 'w-52 h-52'
+              } rounded-full border-2 flex items-center justify-center transition-all duration-150 ${
+                !cameraEnabled
+                  ? 'border-slate-400/60'
+                  : isMorning
+                    ? 'border-blue-500/85 face-ring-glow-blue'
+                    : 'border-amber-500/85 face-ring-glow-amber'
+              } ${scanFlash ? 'scale-105' : ''}`}
+            >
+              <div
+                className={`${
+                  isExpanded ? 'w-56 h-56 sm:w-64 sm:h-64' : 'w-44 h-44'
+                } rounded-full border border-dashed border-white/60`}
+              />
+            </div>
+          </div>
+
+          {/* Compact 4-Second Student Popup at Bottom of Camera */}
+          {floatingPopup ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="absolute bottom-3 left-3 right-3 z-30 flex justify-center pointer-events-none"
+            >
+              <div className="w-full max-w-sm rounded-xl bg-white/95 backdrop-blur-md border border-slate-200 shadow-xl px-3.5 py-3 flex flex-col gap-2">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
+                      floatingPopup.isDuplicate
+                        ? 'bg-blue-100 text-blue-700'
+                        : floatingPopup.mode === 'morning'
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    <span
+                      className="material-symbols-outlined material-symbols-filled text-[22px]"
+                      aria-hidden="true"
+                    >
+                      {floatingPopup.isDuplicate ? 'info' : 'check_circle'}
+                    </span>
+                  </div>
+                  <div className="flex flex-col min-w-0 flex-1">
+                    <span className="font-title text-base font-bold text-slate-900 leading-tight truncate">
+                      {floatingPopup.studentName}
+                    </span>
+                    <span className="font-body text-xs text-slate-600 truncate">
+                      {floatingPopup.gradeHomeroom}
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  className={`w-full rounded-lg px-3 py-1.5 font-label text-xs font-semibold tabular-nums text-center ${
+                    floatingPopup.isDuplicate
+                      ? 'bg-blue-100 text-blue-800'
+                      : floatingPopup.mode === 'morning'
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-amber-100 text-amber-900'
+                  }`}
+                >
+                  {floatingPopup.statusLabel}
+                </div>
+              </div>
+            </div>
+          ) : (
+            cameraEnabled &&
+            cameraStatus === 'active' && (
+              <div className="absolute bottom-3 left-3 right-3 z-20 flex justify-center pointer-events-none">
+                <span className="inline-flex items-center rounded-lg bg-slate-950/80 text-white px-3 py-1.5 font-label text-xs font-medium text-center">
+                  {recognitionStatus}
+                </span>
+              </div>
+            )
+          )}
+        </div>
       </div>
 
-      {/* Bottom Area: Pinned Confirmation Card */}
-      <section aria-label="Attendance confirmation" className="w-full shrink-0 flex flex-col gap-gutter-sm">
+      {/* Bottom Area: Latest Gate Activity Card */}
+      <section aria-label="Attendance confirmation" className="w-full shrink-0 flex flex-col gap-3">
         <SupabasePermissionBanner />
 
-        {recognitionError && (
+        {(recognitionError || facesCacheError) && (
           <div
             role="alert"
-            className="rounded-md bg-light-error-container text-light-on-error-container px-gutter-md py-gutter-sm font-body text-body-md"
+            className="rounded-xl bg-red-50 border border-red-200 text-red-800 px-4 py-3 font-body text-sm"
           >
-            {recognitionError}
+            {recognitionError || facesCacheError}
           </div>
         )}
 
-        <article className="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant shadow-lg p-gutter-md flex flex-col gap-gutter-md">
+        <article className="rounded-2xl bg-white border border-slate-200 shadow-sm p-4 flex flex-col gap-3">
           {lastScan ? (
             <>
-              <div className="flex items-center gap-gutter-md">
+              <div className="flex items-center gap-3.5">
                 <StudentAvatar
                   name={lastScan.studentName}
                   avatarUrl={lastScan.avatarUrl}
                   sizeClass="w-14 h-14"
-                  borderClass="border-2 border-light-outline-variant"
+                  borderClass="border border-slate-200"
                 />
 
-                <div className="flex flex-col gap-gutter-xs min-w-0">
-                  <h2 className="font-title text-title-lg text-light-on-surface leading-tight truncate">
+                <div className="flex flex-col gap-0.5 min-w-0">
+                  <h2 className="font-title text-lg font-bold text-slate-900 leading-tight truncate">
                     {lastScan.studentName}
                   </h2>
-                  <p className="font-body text-body-md text-light-on-surface-variant truncate">
+                  <p className="font-body text-sm text-slate-600 truncate">
                     {lastScan.gradeHomeroom}
                   </p>
                 </div>
@@ -297,34 +581,36 @@ export const GateKioskScreen: React.FC = () => {
               <div>
                 <span
                   role="status"
-                  className={`w-full inline-flex items-center justify-center gap-gutter-sm rounded-full px-gutter-md py-gutter-sm font-label text-label-lg tabular-nums ${
-                    lastScan.mode === 'morning'
-                      ? 'bg-success-container text-on-success-container'
-                      : 'bg-amber-container text-on-amber-container'
+                  className={`w-full inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-label text-sm font-semibold tabular-nums ${
+                    lastScan.isDuplicate
+                      ? 'bg-blue-50 border border-blue-200 text-blue-800'
+                      : lastScan.mode === 'morning'
+                        ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                        : 'bg-amber-50 border border-amber-200 text-amber-900'
                   }`}
                 >
                   <span
                     className="material-symbols-outlined material-symbols-filled text-[18px]"
                     aria-hidden="true"
                   >
-                    check_circle
+                    {lastScan.isDuplicate ? 'info' : 'check_circle'}
                   </span>
                   <span>{lastScan.statusLabel}</span>
                 </span>
               </div>
             </>
           ) : (
-            <div className="flex items-center gap-gutter-md">
-              <div className="w-14 h-14 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
-                <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
+            <div className="flex items-center gap-3.5">
+              <div className="w-14 h-14 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[26px]" aria-hidden="true">
                   center_focus_strong
                 </span>
               </div>
-              <div className="flex flex-col gap-gutter-xs min-w-0">
-                <h2 className="font-title text-title-lg text-light-on-surface leading-tight">
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <h2 className="font-title text-lg font-bold text-slate-900 leading-tight">
                   Ready for Scan
                 </h2>
-                <p className="font-body text-body-md text-light-on-surface-variant">
+                <p className="font-body text-sm text-slate-600">
                   {isMorning
                     ? 'Look into the camera for Morning Entry'
                     : 'Look into the camera for Afternoon Exit'}

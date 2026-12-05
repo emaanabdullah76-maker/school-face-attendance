@@ -2,9 +2,26 @@ export type ScreenId = 'kiosk' | 'enroll' | 'admin' | 'teacher';
 
 export type GateMode = 'morning' | 'afternoon';
 
-export type AttendanceStatus = 'present' | 'left' | 'absent';
+/**
+ * Daily attendance status computed by comparing today's Morning Entry (gate_in)
+ * and Afternoon Exit (gate_out) logs:
+ * - 'present': scanned BOTH Morning Entry and Afternoon Exit
+ * - 'no_afternoon': scanned Morning Entry, did NOT scan Afternoon Exit
+ * - 'no_morning': scanned Afternoon Exit, did NOT scan Morning Entry
+ * - 'absent': no scan at all today
+ */
+export type AttendanceStatus = 'present' | 'no_afternoon' | 'no_morning' | 'absent';
 
 export type AngleState = 'done' | 'active' | 'pending';
+
+export interface SchoolClassOption {
+  id: string;
+  label: string; // Display label e.g. 'Grade 10 · Section A' or 'Grade 6'
+  grade: string; // Grade name e.g. 'Grade 10'
+  section: string; // e.g. 'Section A'
+  room?: string;
+  classKey: string; // e.g. 'Grade 10-A'
+}
 
 export interface StudentRecord {
   id: string;
@@ -14,6 +31,7 @@ export interface StudentRecord {
   section: string; // e.g. 'Sec A'
   classKey: string; // e.g. 'Grade 10-A'
   homeroom: string; // e.g. 'Homeroom 204'
+  rawGradeLabel: string; // Raw grade/class string stored in Supabase `students.grade`
   avatarUrl: string;
   cameraFeedUrl?: string;
   status: AttendanceStatus;
@@ -32,6 +50,7 @@ export interface GateScanEvent {
   mode: GateMode;
   timestamp: string;
   statusLabel: string;
+  isDuplicate?: boolean;
 }
 
 export interface ClassCohort {

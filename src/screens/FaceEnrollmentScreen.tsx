@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CameraFeedVisual, CameraStatus } from '../components/CameraFeedVisual';
 import { SupabasePermissionBanner } from '../components/SupabasePermissionBanner';
 import { useAttendance } from '../context/AttendanceContext';
+import { announceEnrollmentStep, unlockAudioEngine } from '../lib/audioFeedback';
 import { detectFaceAndPose, getHumanInstance } from '../lib/faceAi';
 import { AngleState } from '../types/attendance';
 
 interface AngleConfig {
   key: 'front' | 'left' | 'right' | 'up' | 'down';
   label: string;
+  voicePrompt: string;
   instruction: string;
   tilt: { rotateY: number; rotateX: number };
   matchesPose: (yaw: number, pitch: number) => boolean;
@@ -17,6 +19,7 @@ const ANGLES: AngleConfig[] = [
   {
     key: 'front',
     label: 'Front',
+    voicePrompt: 'Look straight',
     instruction: 'Look straight into the camera',
     tilt: { rotateY: 0, rotateX: 0 },
     matchesPose: (yaw, pitch) => Math.abs(yaw) <= 10 && Math.abs(pitch) <= 10,
@@ -24,6 +27,7 @@ const ANGLES: AngleConfig[] = [
   {
     key: 'left',
     label: 'Left',
+    voicePrompt: 'Turn left',
     instruction: 'Slowly turn your head to the left',
     tilt: { rotateY: -12, rotateX: 0 },
     matchesPose: (yaw) => yaw <= -12,
@@ -31,6 +35,7 @@ const ANGLES: AngleConfig[] = [
   {
     key: 'right',
     label: 'Right',
+    voicePrompt: 'Turn right',
     instruction: 'Slowly turn your head to the right',
     tilt: { rotateY: 12, rotateX: 0 },
     matchesPose: (yaw) => yaw >= 12,
@@ -38,6 +43,7 @@ const ANGLES: AngleConfig[] = [
   {
     key: 'up',
     label: 'Up',
+    voicePrompt: 'Look up',
     instruction: 'Tilt your chin slightly up',
     tilt: { rotateY: 0, rotateX: 10 },
     matchesPose: (_yaw, pitch) => pitch <= -10,
@@ -45,6 +51,7 @@ const ANGLES: AngleConfig[] = [
   {
     key: 'down',
     label: 'Down',
+    voicePrompt: 'Look down',
     instruction: 'Tilt your chin slightly down',
     tilt: { rotateY: 0, rotateX: -10 },
     matchesPose: (_yaw, pitch) => pitch >= 10,
@@ -58,8 +65,10 @@ export const FaceEnrollmentScreen: React.FC = () => {
     navigateTo,
     previousScreen,
     enrollStudent,
+    classes,
     dbConnectionStatus,
     runDbConnectionTest,
+    isMuted,
   } = useAttendance();
 
   const [angleStates, setAngleStates] = useState<AngleState[]>([
@@ -85,7 +94,9 @@ export const FaceEnrollmentScreen: React.FC = () => {
 
   const [fullName, setFullName] = useState('');
   const [studentCode, setStudentCode] = useState('');
-  const [gradeSection, setGradeSection] = useState('10-204');
+  const [gradeSection, setGradeSection] = useState<string>(
+    classes[0]?.label ?? 'Grade 10 · Section A',
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [savedStudentId, setSavedStudentId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -93,6 +104,17 @@ export const FaceEnrollmentScreen: React.FC = () => {
   const videoElRef = useRef<HTMLVideoElement | null>(null);
   const isDetectingRef = useRef(false);
   const activeIdxRef = useRef<number>(0);
+  const angleStatesRef = useRef<AngleState[]>(angleStates);
+  const isMutedRef = useRef(isMuted);
+
+  angleStatesRef.current = angleStates;
+  isMutedRef.current = isMuted;
+
+  useEffect(() => {
+    if (classes.length > 0 && !classes.some((c) => c.label === gradeSection)) {
+      setGradeSection(classes[0].label);
+    }
+  }, [classes, gradeSection]);
 
   const doneCount = angleStates.filter((s) => s === 'done').length;
   const activeIdx = angleStates.indexOf('active');
@@ -112,7 +134,6 @@ export const FaceEnrollmentScreen: React.FC = () => {
     videoElRef.current = el;
   }, []);
 
-  // Warm up Human 3D Face AI models
   useEffect(() => {
     let mounted = true;
     getHumanInstance()
@@ -129,7 +150,6 @@ export const FaceEnrollmentScreen: React.FC = () => {
     };
   }, []);
 
-  // Continuous live webcam pose & 1024-D embedding capture loop during Start 3D Scan
   useEffect(() => {
     if (!isScanning3D || !cameraEnabled || cameraStatus !== 'active') {
       return;
@@ -161,25 +181,34 @@ export const FaceEnrollmentScreen: React.FC = () => {
         const targetAngle = ANGLES[currIdx];
 
         if (targetAngle.matchesPose(pose.yaw, pose.pitch)) {
-          // Capture real 1024-D embedding for this angle
           setCapturedEmbeddings((prev) => {
             const next = [...prev];
             next[currIdx] = pose.embedding;
             return next;
           });
 
-          setAngleStates((prev) => {
-            const next = [...prev];
-            next[currIdx] = 'done';
-            const nextPending = next.indexOf('pending');
-            if (nextPending !== -1) {
-              next[nextPending] = 'active';
-            } else {
-              setIsScanning3D(false);
-              setScanStatusText('All 5 3D face angles captured');
-            }
-            return next;
-          });
+          const nextStates = [...angleStatesRef.current];
+          nextStates[currIdx] = 'done';
+          const nextPending = nextStates.indexOf('pending');
+          if (nextPending !== -1) {
+            nextStates[nextPending] = 'active';
+            setAngleStates(nextStates);
+            announceEnrollmentStep({
+              phrase: ANGLES[nextPending].voicePrompt,
+              muted: isMutedRef.current,
+              playChime: true,
+            });
+          } else {
+            setAngleStates(nextStates);
+            setIsScanning3D(false);
+            setScanStatusText('All 5 3D face angles captured');
+            announceEnrollmentStep({
+              phrase: 'Enrollment complete',
+              isComplete: true,
+              muted: isMutedRef.current,
+              playChime: true,
+            });
+          }
         } else {
           setScanStatusText(
             `Yaw ${pose.yaw > 0 ? '+' : ''}${pose.yaw}° · Pitch ${pose.pitch > 0 ? '+' : ''}${pose.pitch}°`,
@@ -201,29 +230,44 @@ export const FaceEnrollmentScreen: React.FC = () => {
   }, [isScanning3D, cameraEnabled, cameraStatus, modelReady]);
 
   const handleStart3DScan = () => {
+    unlockAudioEngine();
     setSavedStudentId(null);
     setFormError(null);
+
     if (isScanning3D) {
       setIsScanning3D(false);
       setScanStatusText('3D scan paused');
       return;
     }
+
     if (!cameraEnabled) {
       setCameraEnabled(true);
     }
+
+    let stepToAnnounce = activeIdx !== -1 ? activeIdx : 0;
+
     if (doneCount === 5) {
       setCapturedEmbeddings([null, null, null, null, null]);
       setAngleStates(['active', 'pending', 'pending', 'pending', 'pending']);
+      stepToAnnounce = 0;
     } else if (activeIdx === -1) {
       const firstPending = angleStates.indexOf('pending');
       if (firstPending !== -1) {
         setAngleStates((prev) => prev.map((s, i) => (i === firstPending ? 'active' : s)));
+        stepToAnnounce = firstPending;
       }
     }
+
     setIsScanning3D(true);
+    announceEnrollmentStep({
+      phrase: ANGLES[stepToAnnounce].voicePrompt,
+      muted: isMutedRef.current,
+      playChime: true,
+    });
   };
 
   const handleAngleClick = (idx: number) => {
+    unlockAudioEngine();
     setSavedStudentId(null);
     setFormError(null);
     setAngleStates((prev) => {
@@ -239,6 +283,8 @@ export const FaceEnrollmentScreen: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    unlockAudioEngine();
+
     if (!fullName.trim() || !studentCode.trim()) {
       setFormError('Please enter both student full name and student ID.');
       return;
@@ -283,7 +329,7 @@ export const FaceEnrollmentScreen: React.FC = () => {
     setIsScanning3D(false);
     setFullName('');
     setStudentCode('');
-    setGradeSection('10-204');
+    setGradeSection(classes[0]?.label ?? 'Grade 10 · Section A');
     setCapturedEmbeddings([null, null, null, null, null]);
     setAngleStates(['active', 'pending', 'pending', 'pending', 'pending']);
     setSavedStudentId(null);
@@ -293,64 +339,69 @@ export const FaceEnrollmentScreen: React.FC = () => {
   };
 
   return (
-    <div className="w-full max-w-md mx-auto flex flex-col gap-gutter-md">
-      {/* Top: Compact Page Header */}
-      <header className="flex items-center justify-between gap-gutter-sm bg-light-surface-container-lowest border border-light-outline-variant rounded-lg px-gutter-md py-gutter-sm shadow-sm">
-        <div className="flex items-center gap-gutter-sm">
+    <div className="w-full max-w-lg mx-auto flex flex-col gap-4">
+      {/* Compact Header */}
+      <header className="flex items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl px-4 py-3.5 shadow-sm">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             aria-label="Back to gate kiosk"
             onClick={() => navigateTo(previousScreen === 'enroll' ? 'kiosk' : previousScreen)}
-            className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-low text-light-on-surface transition-colors duration-150 ease-out hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0"
+            className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-slate-100 text-slate-900 hover:bg-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 shrink-0"
           >
             <span className="material-symbols-outlined text-[20px]">arrow_back</span>
           </button>
-          <div className="flex flex-col">
-            <h1 className="font-title text-title-lg text-light-on-surface leading-tight">
+          <div className="flex flex-col min-w-0">
+            <h1 className="font-title text-xl font-bold text-slate-900 leading-tight truncate">
               Enroll Student
             </h1>
-            <span className="font-label text-label-md text-light-on-surface-variant">
-              3D Face Profile Setup
+            <span className="font-label text-xs text-slate-500">
+              5-Angle 3D Face Registration
             </span>
           </div>
         </div>
 
-        <span className="inline-flex items-center rounded-full bg-light-primary-container text-light-on-primary-container px-gutter-sm py-gutter-xs font-label text-label-md tabular-nums shrink-0">
+        <span className="font-label text-sm font-semibold text-blue-700 tabular-nums shrink-0 whitespace-nowrap">
           {doneCount} / 5 Done
         </span>
       </header>
 
       <SupabasePermissionBanner />
 
-      {/* Upper Section: Circular Camera Preview + 5-Segment Progress Ring + Instruction Pill + 5 Angle Badges */}
+      {/* 3D Face Capture Card — proper header row for Camera On/Off instead of corner overlap */}
       <section
         aria-label="3D Face Capture"
-        className="relative flex flex-col items-center gap-gutter-md bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md pt-14 shadow-sm"
+        className="flex flex-col items-center gap-4 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm"
       >
-        {/* Top-right Camera On/Off Toggle Pill */}
-        <button
-          type="button"
-          aria-pressed={cameraEnabled}
-          aria-label={cameraEnabled ? 'Turn camera off' : 'Turn camera on'}
-          onClick={() => {
-            setCameraEnabled((prev) => {
-              if (prev) setIsScanning3D(false);
-              return !prev;
-            });
-          }}
-          className={`absolute top-gutter-md right-gutter-md z-20 inline-flex items-center gap-gutter-xs rounded-full px-gutter-md py-gutter-xs font-label text-label-md transition-colors duration-150 ease-out min-h-[34px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary ${
-            cameraEnabled
-              ? 'bg-light-surface-container-low border border-light-outline-variant text-light-on-surface hover:bg-light-surface-container'
-              : 'bg-light-primary-container text-light-on-primary-container hover:opacity-90'
-          }`}
-        >
-          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-            {cameraEnabled ? 'videocam' : 'videocam_off'}
+        <div className="w-full flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <span className="font-title text-base font-bold text-slate-900">
+            Live 3D Face Preview
           </span>
-          <span>{cameraEnabled ? 'Camera On' : 'Camera Off'}</span>
-        </button>
+          <button
+            type="button"
+            aria-pressed={cameraEnabled}
+            aria-label={cameraEnabled ? 'Turn camera off' : 'Turn camera on'}
+            onClick={() => {
+              unlockAudioEngine();
+              setCameraEnabled((prev) => {
+                if (prev) setIsScanning3D(false);
+                return !prev;
+              });
+            }}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 min-h-[42px] font-label text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+              cameraEnabled
+                ? 'bg-slate-100 border border-slate-200 text-slate-800 hover:bg-slate-200/70'
+                : 'bg-blue-600 text-white hover:bg-blue-700'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              {cameraEnabled ? 'videocam' : 'videocam_off'}
+            </span>
+            <span>{cameraEnabled ? 'Camera On' : 'Camera Off'}</span>
+          </button>
+        </div>
 
-        {/* Face ID Style Circular Preview with 5-Segment SVG Ring */}
+        {/* Circular Preview + 5-Segment Progress Ring */}
         <div className="relative w-56 h-56 flex items-center justify-center">
           <svg
             className="absolute inset-0 w-full h-full -rotate-90"
@@ -359,7 +410,7 @@ export const FaceEnrollmentScreen: React.FC = () => {
           >
             {angleStates.map((st, idx) => {
               const strokeColor =
-                st === 'done' ? '#15803D' : st === 'active' ? '#2563EB' : '#CBD5E1';
+                st === 'done' ? '#16A34A' : st === 'active' ? '#2563EB' : '#CBD5E1';
               return (
                 <circle
                   key={ANGLES[idx].label}
@@ -378,11 +429,14 @@ export const FaceEnrollmentScreen: React.FC = () => {
             })}
           </svg>
 
-          <div className="relative w-44 h-44 rounded-full overflow-hidden border-2 border-light-outline-variant bg-light-surface-container-low shadow-inner">
+          <div className="relative w-44 h-44 rounded-full overflow-hidden border-2 border-slate-200 bg-slate-100 shadow-inner">
             <CameraFeedVisual
               alt="3D face enrollment live webcam preview"
               enabled={cameraEnabled}
-              onEnableRequest={() => setCameraEnabled(true)}
+              onEnableRequest={() => {
+                unlockAudioEngine();
+                setCameraEnabled(true);
+              }}
               onVideoElement={handleVideoElement}
               onStatusChange={setCameraStatus}
               tiltAngle={currentTilt}
@@ -391,17 +445,17 @@ export const FaceEnrollmentScreen: React.FC = () => {
           </div>
         </div>
 
-        {/* Instruction Pill + Live Pose Feedback */}
-        <div className="flex flex-col items-center gap-gutter-xs">
-          <div className="inline-flex items-center gap-gutter-xs rounded-full bg-light-primary-container text-light-on-primary-container px-gutter-md py-gutter-xs">
-            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+        {/* Instruction & Live Pose */}
+        <div className="flex flex-col items-center gap-1 text-center w-full">
+          <div className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-50 text-blue-800 border border-blue-200 px-4 py-2">
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
               face_retouching_natural
             </span>
-            <span className="font-label text-label-md">{instructionText}</span>
+            <span className="font-label text-sm font-semibold">{instructionText}</span>
           </div>
 
           {(scanStatusText || livePose) && (
-            <span className="font-label text-[11px] text-light-on-surface-variant tabular-nums">
+            <span className="font-label text-xs text-slate-500 tabular-nums mt-0.5">
               {scanStatusText ||
                 `Yaw ${livePose!.yaw > 0 ? '+' : ''}${livePose!.yaw}° · Pitch ${livePose!.pitch > 0 ? '+' : ''}${livePose!.pitch}°`}
             </span>
@@ -412,15 +466,15 @@ export const FaceEnrollmentScreen: React.FC = () => {
         <button
           type="button"
           onClick={handleStart3DScan}
-          className={`w-full inline-flex items-center justify-center gap-gutter-sm rounded-full px-gutter-md py-gutter-sm font-label text-label-lg transition-colors duration-150 ease-out min-h-[42px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary ${
+          className={`w-full inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 font-label text-base font-semibold transition-colors min-h-[50px] shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
             isScanning3D
-              ? 'bg-amber text-on-amber shadow-sm'
+              ? 'bg-amber-600 text-white hover:bg-amber-700'
               : doneCount === 5
-                ? 'bg-success-container text-on-success-container hover:opacity-90'
-                : 'bg-light-primary text-light-on-primary shadow-sm hover:opacity-90'
+                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                : 'bg-blue-600 text-white hover:bg-blue-700'
           }`}
         >
-          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+          <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
             {isScanning3D ? 'pause_circle' : doneCount === 5 ? 'replay' : '3d_rotation'}
           </span>
           <span>
@@ -432,9 +486,9 @@ export const FaceEnrollmentScreen: React.FC = () => {
           </span>
         </button>
 
-        {/* 5 Compact Angle Indicator Badges */}
+        {/* 5 Angle Step Buttons — stacked icon+label so nothing wraps or clips on narrow screens */}
         <div
-          className="grid grid-cols-5 gap-gutter-xs w-full"
+          className="grid grid-cols-5 gap-1.5 w-full"
           role="group"
           aria-label="Head angle capture progress"
         >
@@ -448,16 +502,16 @@ export const FaceEnrollmentScreen: React.FC = () => {
                 key={angle.label}
                 type="button"
                 onClick={() => handleAngleClick(idx)}
-                className={`inline-flex items-center justify-center gap-gutter-xs rounded-full py-gutter-xs px-gutter-xs font-label text-label-md transition-colors duration-150 ease-out min-h-[36px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary ${
+                className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2.5 px-1 font-label text-xs font-semibold transition-colors min-h-[54px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                   isDone
-                    ? 'bg-success-container text-on-success-container'
+                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                     : isActive
-                      ? 'bg-light-primary text-light-on-primary shadow-sm'
-                      : 'bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant hover:text-light-on-surface'
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'bg-slate-100 border border-slate-200 text-slate-600 hover:text-slate-900'
                 }`}
               >
                 <span
-                  className={`material-symbols-outlined text-[14px] ${
+                  className={`material-symbols-outlined text-[16px] ${
                     isDone ? 'material-symbols-filled' : ''
                   }`}
                   aria-hidden="true"
@@ -468,25 +522,25 @@ export const FaceEnrollmentScreen: React.FC = () => {
                       ? 'radio_button_checked'
                       : 'radio_button_unchecked'}
                 </span>
-                <span>{angle.label}</span>
+                <span className="whitespace-nowrap">{angle.label}</span>
               </button>
             );
           })}
         </div>
       </section>
 
-      {/* Lower Section: Student Details Form Card */}
+      {/* Student Details Form Card */}
       <section aria-label="Student Details" className="flex-1 flex flex-col">
         <form
           onSubmit={handleSubmit}
-          className="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant shadow-sm p-gutter-md flex flex-col gap-gutter-md"
+          className="rounded-2xl bg-white border border-slate-200 shadow-sm p-5 flex flex-col gap-4"
         >
-          <div className="flex items-center justify-between gap-gutter-sm">
-            <h2 className="font-title text-title-lg text-light-on-surface">Student Details</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-title text-xl font-bold text-slate-900">Student Details</h2>
             <button
               type="button"
               onClick={handleResetForNewStudent}
-              className="font-label text-label-md text-light-primary hover:underline whitespace-nowrap"
+              className="font-label text-sm font-semibold text-blue-600 hover:underline min-h-[40px] px-2 whitespace-nowrap"
             >
               New Student
             </button>
@@ -495,19 +549,15 @@ export const FaceEnrollmentScreen: React.FC = () => {
           {formError && (
             <div
               role="alert"
-              className="rounded-md bg-light-error-container text-light-on-error-container px-gutter-md py-gutter-sm font-body text-body-md"
+              className="rounded-xl bg-red-50 border border-red-200 text-red-800 px-4 py-3 font-body text-sm"
             >
               {formError}
             </div>
           )}
 
-          <div className="flex flex-col gap-gutter-md">
-            {/* Full Name */}
-            <div className="flex flex-col gap-gutter-xs">
-              <label
-                htmlFor="full-name"
-                className="font-label text-label-md text-light-on-surface"
-              >
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="full-name" className="font-label text-sm font-semibold text-slate-800">
                 Full Name
               </label>
               <input
@@ -519,15 +569,14 @@ export const FaceEnrollmentScreen: React.FC = () => {
                   setSavedStudentId(null);
                 }}
                 placeholder="Enter student full name"
-                className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary/20 min-h-[42px]"
+                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 font-body text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 min-h-[48px]"
               />
             </div>
 
-            {/* Student ID */}
-            <div className="flex flex-col gap-gutter-xs">
+            <div className="flex flex-col gap-1.5">
               <label
                 htmlFor="student-id"
-                className="font-label text-label-md text-light-on-surface"
+                className="font-label text-sm font-semibold text-slate-800"
               >
                 Student ID
               </label>
@@ -540,17 +589,16 @@ export const FaceEnrollmentScreen: React.FC = () => {
                   setSavedStudentId(null);
                 }}
                 placeholder="e.g. OAK-2026-1042"
-                className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface tabular-nums placeholder:text-light-outline focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary/20 min-h-[42px]"
+                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 font-body text-base text-slate-900 tabular-nums placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 min-h-[48px]"
               />
             </div>
 
-            {/* Grade / Section Dropdown */}
-            <div className="flex flex-col gap-gutter-xs">
+            <div className="flex flex-col gap-1.5">
               <label
                 htmlFor="grade-section"
-                className="font-label text-label-md text-light-on-surface"
+                className="font-label text-sm font-semibold text-slate-800"
               >
-                Grade / Section
+                Grade / Class
               </label>
               <select
                 id="grade-section"
@@ -559,30 +607,30 @@ export const FaceEnrollmentScreen: React.FC = () => {
                   setGradeSection(e.target.value);
                   setSavedStudentId(null);
                 }}
-                className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary/20 min-h-[42px]"
+                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 font-body text-base text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 min-h-[48px]"
               >
-                <option value="10-204">Grade 10 · Section A (Room 204)</option>
-                <option value="10-206">Grade 10 · Section B (Room 206)</option>
-                <option value="9-102">Grade 9 · Section B (Room 102)</option>
-                <option value="11-305">Grade 11 · Section A (Room 305)</option>
-                <option value="12-401">Grade 12 · Section C (Room 401)</option>
+                {classes.map((cls) => (
+                  <option key={cls.id} value={cls.label}>
+                    {cls.room ? `${cls.label} (Room ${cls.room})` : cls.label}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
 
-          <footer className="pt-gutter-xs flex flex-col gap-gutter-sm">
+          <footer className="pt-2 flex flex-col gap-3">
             <button
               type="submit"
               disabled={isSaving}
-              className={`w-full inline-flex items-center justify-center gap-gutter-sm rounded-full px-gutter-lg py-gutter-sm font-label text-label-lg shadow-sm transition-colors duration-150 ease-out min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 active:scale-[0.99] disabled:opacity-60 ${
+              className={`w-full inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 font-label text-base font-semibold shadow-sm transition-colors min-h-[50px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-60 ${
                 savedStudentId
-                  ? 'bg-success text-on-success'
-                  : 'bg-light-primary text-light-on-primary hover:opacity-90'
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                  : 'bg-blue-600 text-white hover:bg-blue-700'
               }`}
             >
               {savedStudentId && (
                 <span
-                  className="material-symbols-outlined material-symbols-filled text-[18px]"
+                  className="material-symbols-outlined material-symbols-filled text-[20px]"
                   aria-hidden="true"
                 >
                   check_circle
@@ -601,25 +649,24 @@ export const FaceEnrollmentScreen: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigateTo('kiosk')}
-                className="w-full inline-flex items-center justify-center gap-gutter-xs rounded-full border border-light-outline-variant bg-light-surface-container-low text-light-on-surface px-gutter-md py-gutter-sm font-label text-label-md hover:bg-light-surface-container transition-colors min-h-[40px]"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 text-slate-900 px-4 py-3 font-label text-sm font-semibold hover:bg-slate-200 transition-colors min-h-[48px]"
               >
-                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   center_focus_strong
                 </span>
                 <span>Open Gate Kiosk Scanner</span>
               </button>
             )}
 
-            <div className="pt-gutter-sm mt-gutter-xs border-t border-light-outline-variant/60 flex items-center justify-between gap-gutter-sm">
+            <div className="pt-3 mt-1 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <span
-                className={`font-label text-[12px] truncate ${
+                className={`font-label text-xs leading-snug ${
                   dbConnectionStatus.ok === true
-                    ? 'text-success'
+                    ? 'text-emerald-700'
                     : dbConnectionStatus.ok === false
-                      ? 'text-light-error'
-                      : 'text-light-on-surface-variant'
+                      ? 'text-red-700'
+                      : 'text-slate-500'
                 }`}
-                title={dbConnectionStatus.message}
               >
                 {dbConnectionStatus.message}
               </span>
@@ -627,9 +674,9 @@ export const FaceEnrollmentScreen: React.FC = () => {
                 type="button"
                 disabled={dbConnectionStatus.checking}
                 onClick={() => runDbConnectionTest()}
-                className="inline-flex items-center gap-1 rounded-full border border-light-outline-variant bg-light-surface-container-low px-gutter-sm py-1 font-label text-[12px] text-light-on-surface hover:bg-light-surface-container transition-colors shrink-0 disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2 font-label text-xs font-semibold text-slate-800 hover:bg-slate-200 transition-colors shrink-0 disabled:opacity-60 min-h-[40px] whitespace-nowrap"
               >
-                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                   database
                 </span>
                 <span>{dbConnectionStatus.checking ? 'Testing...' : 'Test DB Connection'}</span>
