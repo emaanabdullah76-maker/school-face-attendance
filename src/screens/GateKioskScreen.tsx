@@ -287,23 +287,28 @@ export const GateKioskScreen: React.FC = () => {
           </div>
         </div>
 
-        {/* Morning Entry / Afternoon Exit Toggle */}
+        {/* Precision Morning Entry / Afternoon Exit Segmented Control */}
         <div
           role="group"
           aria-label="Gate attendance mode"
-          className="grid grid-cols-2 items-center p-1 rounded-xl bg-slate-100 border border-slate-200 gap-1"
+          className="grid grid-cols-2 items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200/90 gap-0.5"
         >
           <button
             type="button"
             aria-pressed={isMorning}
             onClick={() => setGateMode('morning')}
-            className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 font-label text-sm font-semibold transition-colors duration-150 min-h-[46px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 h-8 font-label text-xs font-semibold tracking-tight transition-all duration-150 whitespace-nowrap active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
               isMorning
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'bg-transparent text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-slate-950 border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                : 'bg-transparent border border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+            <span
+              className={`material-symbols-outlined text-[15px] ${
+                isMorning ? 'text-indigo-600' : 'text-slate-500'
+              }`}
+              aria-hidden="true"
+            >
               wb_twilight
             </span>
             <span>Morning Entry</span>
@@ -313,13 +318,18 @@ export const GateKioskScreen: React.FC = () => {
             type="button"
             aria-pressed={!isMorning}
             onClick={() => setGateMode('afternoon')}
-            className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 font-label text-sm font-semibold transition-colors duration-150 min-h-[46px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 h-8 font-label text-xs font-semibold tracking-tight transition-all duration-150 whitespace-nowrap active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 ${
               !isMorning
-                ? 'bg-amber-600 text-white shadow-sm'
-                : 'bg-transparent text-slate-600 hover:text-slate-900'
+                ? 'bg-white text-slate-950 border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                : 'bg-transparent border border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+            <span
+              className={`material-symbols-outlined text-[15px] ${
+                !isMorning ? 'text-amber-600' : 'text-slate-500'
+              }`}
+              aria-hidden="true"
+            >
               wb_sunny
             </span>
             <span>Afternoon Exit</span>
@@ -330,30 +340,30 @@ export const GateKioskScreen: React.FC = () => {
       {/* Backdrop when camera is expanded */}
       {isExpanded && (
         <div
-          className="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm"
+          className="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-md"
           aria-hidden="true"
         />
       )}
 
-      {/* Camera Card with Dedicated Toolbar Header + Unobstructed Viewfinder */}
+      {/* Camera Card with Dark Technical Control Bar + Unobstructed Viewfinder */}
       <div
         className={
           isExpanded
-            ? 'fixed inset-2 sm:inset-4 z-50 rounded-2xl overflow-hidden border border-slate-700 bg-slate-950 shadow-2xl flex flex-col'
-            : 'rounded-2xl overflow-hidden border border-slate-200 bg-slate-950 shadow-sm flex flex-col'
+            ? 'fixed inset-2 sm:inset-4 z-50 rounded-2xl overflow-hidden border border-white/15 bg-slate-950 shadow-2xl flex flex-col'
+            : 'rounded-2xl overflow-hidden border border-slate-200/90 bg-slate-950 shadow-sm flex flex-col'
         }
       >
-        {/* Structured Top Control Bar — Never overlaps face or hides text */}
-        <div className="shrink-0 bg-slate-900 border-b border-slate-800 px-3 py-2.5 flex items-center justify-between gap-2 flex-wrap">
+        {/* Structured Dark Glass Control Bar */}
+        <div className="shrink-0 bg-slate-950/95 backdrop-blur-xl border-b border-white/10 px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
           <div className="inline-flex items-center gap-2 text-white min-w-0">
             <span
               role="status"
               aria-label={cameraEnabled ? 'Camera active' : 'Camera off'}
-              className={`inline-block w-2.5 h-2.5 rounded-full shrink-0 ${
-                cameraEnabled ? 'bg-emerald-400' : 'bg-slate-500'
+              className={`inline-block w-2 h-2 rounded-sm shrink-0 ${
+                cameraEnabled ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]' : 'bg-slate-500'
               }`}
             />
-            <span className="font-label text-xs font-semibold whitespace-nowrap">
+            <span className="font-label text-[11px] font-medium tracking-tight text-slate-200 whitespace-nowrap">
               {cameraEnabled
                 ? isExpanded
                   ? `${isMorning ? 'Morning Entry' : 'Afternoon Exit'} · ${formatLiveClock(currentTime)}`
@@ -362,19 +372,19 @@ export const GateKioskScreen: React.FC = () => {
             </span>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1 flex-wrap">
             {isExpanded && (
               <>
                 <button
                   type="button"
                   onClick={() => setGateMode(isMorning ? 'afternoon' : 'morning')}
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 min-h-[40px] font-label text-xs font-semibold transition-colors whitespace-nowrap ${
+                  className={`inline-flex items-center justify-center gap-1 rounded-md px-2 h-6 font-label text-[11px] font-semibold tracking-tight transition-all active:scale-[0.97] whitespace-nowrap ${
                     isMorning
-                      ? 'bg-blue-600 text-white hover:bg-blue-700'
-                      : 'bg-amber-600 text-white hover:bg-amber-700'
+                      ? 'bg-indigo-500/25 border border-indigo-400/40 text-indigo-100 hover:bg-indigo-500/35'
+                      : 'bg-amber-500/25 border border-amber-400/40 text-amber-100 hover:bg-amber-500/35'
                   }`}
                 >
-                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                  <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
                     {isMorning ? 'wb_twilight' : 'wb_sunny'}
                   </span>
                   <span>{isMorning ? 'Morning' : 'Afternoon'}</span>
@@ -384,9 +394,9 @@ export const GateKioskScreen: React.FC = () => {
                   type="button"
                   onClick={toggleMute}
                   aria-label={isMuted ? 'Unmute audio' : 'Mute audio'}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 border border-slate-700 text-white px-3 min-h-[40px] font-label text-xs font-semibold hover:bg-slate-700 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1 rounded-md bg-white/10 border border-white/15 text-slate-100 px-2 h-6 font-label text-[11px] font-medium tracking-tight hover:bg-white/15 active:scale-[0.97] transition-all whitespace-nowrap"
                 >
-                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                  <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
                     {isMuted ? 'volume_off' : 'volume_up'}
                   </span>
                   <span>{isMuted ? 'Muted' : 'Sound'}</span>
@@ -399,17 +409,17 @@ export const GateKioskScreen: React.FC = () => {
               onClick={handleManualSyncFaces}
               disabled={isSyncingFaces}
               title="Refresh cached 3D face embeddings from Supabase"
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 border border-slate-700 text-white px-3 min-h-[40px] font-label text-xs font-semibold hover:bg-slate-700 transition-colors whitespace-nowrap disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="inline-flex items-center justify-center gap-1 rounded-md bg-white/10 border border-white/15 text-slate-200 px-2 h-6 font-label text-[11px] font-medium tracking-tight hover:bg-white/15 active:scale-[0.97] transition-all whitespace-nowrap disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
             >
               <span
-                className={`material-symbols-outlined text-[16px] ${
+                className={`material-symbols-outlined text-[12px] ${
                   isSyncingFaces ? 'animate-spin' : ''
                 }`}
                 aria-hidden="true"
               >
                 sync
               </span>
-              <span>{isSyncingFaces ? 'Syncing...' : 'Sync Faces'}</span>
+              <span>{isSyncingFaces ? 'Syncing' : 'Sync'}</span>
             </button>
 
             <button
@@ -417,16 +427,16 @@ export const GateKioskScreen: React.FC = () => {
               aria-pressed={cameraEnabled}
               aria-label={cameraEnabled ? 'Turn camera off' : 'Turn camera on'}
               onClick={handleToggleCamera}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 min-h-[40px] font-label text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              className={`inline-flex items-center justify-center gap-1 rounded-md px-2 h-6 font-label text-[11px] font-medium tracking-tight transition-all active:scale-[0.97] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
                 cameraEnabled
-                  ? 'bg-slate-800 border border-slate-700 text-white hover:bg-slate-700'
-                  : 'bg-blue-600 text-white hover:bg-blue-700'
+                  ? 'bg-white/10 border border-white/15 text-slate-200 hover:bg-white/15'
+                  : 'bg-indigo-600 border border-indigo-500 text-white hover:bg-indigo-500 shadow-xs'
               }`}
             >
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
                 {cameraEnabled ? 'videocam' : 'videocam_off'}
               </span>
-              <span>{cameraEnabled ? 'Camera On' : 'Camera Off'}</span>
+              <span>{cameraEnabled ? 'Cam On' : 'Cam Off'}</span>
             </button>
 
             <button
@@ -434,9 +444,9 @@ export const GateKioskScreen: React.FC = () => {
               aria-pressed={isExpanded}
               aria-label={isExpanded ? 'Exit fullscreen camera' : 'Expand camera'}
               onClick={handleToggleExpand}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl px-3 min-h-[40px] bg-white text-slate-900 hover:bg-slate-100 font-label text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="inline-flex items-center justify-center gap-1 rounded-md px-2 h-6 bg-white text-slate-950 border border-white/80 hover:bg-slate-100 shadow-xs font-label text-[11px] font-semibold tracking-tight active:scale-[0.97] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
-              <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
                 {isExpanded ? 'fullscreen_exit' : 'fullscreen'}
               </span>
               <span>{isExpanded ? 'Exit' : 'Expand'}</span>

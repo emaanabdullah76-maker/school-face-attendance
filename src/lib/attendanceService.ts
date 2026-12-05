@@ -404,12 +404,24 @@ export async function fetchStudentsWithTodayAttendance(): Promise<{
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
 
+    const [{ data: embeddingStudentRows }, logsRes] = await Promise.all([
+      supabase.from('face_embeddings').select('student_id'),
+      supabase
+        .from('attendance_logs')
+        .select('*')
+        .gte('scanned_at', startOfToday.toISOString())
+        .order('scanned_at', { ascending: true }),
+    ]);
+
+    const enrolledStudentIds = new Set<string>(
+      ((embeddingStudentRows || []) as Array<{ student_id?: string }>)
+        .map((r) => r.student_id)
+        .filter((id): id is string => Boolean(id)),
+    );
+
     let logRows: RawAttendanceLog[] = [];
-    const { data: logsData, error: logsError } = await supabase
-      .from('attendance_logs')
-      .select('*')
-      .gte('scanned_at', startOfToday.toISOString())
-      .order('scanned_at', { ascending: true });
+    const logsData = logsRes.data;
+    const logsError = logsRes.error;
 
     if (logsError) {
       const { data: fallbackLogs, error: fallbackError } = await supabase
@@ -475,7 +487,7 @@ export async function fetchStudentsWithTodayAttendance(): Promise<{
         status,
         checkInTime,
         checkOutTime,
-        faceEnrolled: true,
+        faceEnrolled: enrolledStudentIds.has(row.id),
       };
     });
 
@@ -1224,4 +1236,119 @@ export function computeClassSummary(
     absent,
     text: `${present} Checked In · ${absent} Absent`,
   };
+}
+
+/**
+ * Admin-only: create a new student profile in Supabase `students` table.
+ */
+export async function createStudentProfileInSupabase(params: {
+  name: string;
+  studentCode: string;
+  gradeSectionValue: string;
+}): Promise<StudentRecord> {
+  const fullName = params.name.trim();
+  const code = params.studentCode.trim();
+  const dbGrade = params.gradeSectionValue.trim() || 'Grade 10 · Section A';
+
+  if (!fullName || !code) {
+    throw new Error('Student full name and student ID are required.');
+  }
+
+  const { data, error } = await supabase
+    .from('students')
+    .insert({
+      full_name: fullName,
+      student_code: code,
+      grade: dbGrade,
+    })
+    .select()
+    .single();
+
+  if (error || !data) {
+    if (error?.code === '23505') {
+      throw new Error(`Student ID "${code}" already exists.`);
+    }
+    throw new Error(`Failed to add student: ${error?.message || 'Unknown error'}`);
+  }
+
+  const row = data as RawSupabaseStudent;
+  const meta = parseGradeMetadata(row.grade);
+  return {
+    id: row.id,
+    studentCode: row.student_code,
+    name: row.full_name,
+    grade: meta.grade,
+    section: meta.section,
+    classKey: meta.classKey,
+    homeroom: meta.homeroom,
+    rawGradeLabel: meta.rawGradeLabel,
+    avatarUrl: row.avatar_url || '',
+    status: 'absent',
+    checkInTime: null,
+    checkOutTime: null,
+    faceEnrolled: false,
+  };
+}
+
+/**
+ * Admin-only: update an existing student's profile details in Supabase.
+ */
+export async function updateStudentProfileInSupabase(params: {
+  studentId: string;
+  name: string;
+  studentCode: string;
+  gradeSectionValue: string;
+}): Promise<void> {
+  const fullName = params.name.trim();
+  const code = params.studentCode.trim();
+  const dbGrade = params.gradeSectionValue.trim() || 'Grade 10 · Section A';
+
+  if (!fullName || !code) {
+    throw new Error('Student full name and student ID are required.');
+  }
+
+  const { error } = await supabase
+    .from('students')
+    .update({
+      full_name: fullName,
+      student_code: code,
+      grade: dbGrade,
+    })
+    .eq('id', params.studentId);
+
+  if (error) {
+    if (error.code === '23505') {
+      throw new Error(`Another student already uses Student ID "${code}".`);
+    }
+    throw new Error(`Failed to update student: ${error.message}`);
+  }
+}
+
+/**
+ * Admin-only: permanently delete a student and their associated face embeddings and attendance logs.
+ */
+export async function deleteStudentFromSupabase(studentId: string): Promise<void> {
+  const { error: embedErr } = await supabase
+    .from('face_embeddings')
+    .delete()
+    .eq('student_id', studentId);
+
+  if (embedErr) {
+    throw new Error(`Failed to remove student face embeddings: ${embedErr.message}`);
+  }
+
+  const { error: logsErr } = await supabase
+    .from('attendance_logs')
+    .delete()
+    .eq('student_id', studentId);
+
+  if (logsErr) {
+    throw new Error(`Failed to remove student attendance logs: ${logsErr.message}`);
+  }
+
+  const { error: studentErr } = await supabase.from('students').delete().eq('id', studentId);
+
+  if (studentErr) {
+    throw new Error(`Failed to delete student profile: ${studentErr.message}`);
+  }
 }

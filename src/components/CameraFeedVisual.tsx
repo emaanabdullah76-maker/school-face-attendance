@@ -241,9 +241,9 @@ export const CameraFeedVisual: React.FC<CameraFeedVisualProps> = ({
               e.stopPropagation();
               setRetryCount((c) => c + 1);
             }}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 text-white px-4 py-2.5 font-label text-xs font-semibold hover:bg-blue-700 transition-colors min-h-[42px]"
+            className="inline-flex items-center justify-center gap-1.5 rounded-md border border-indigo-700/80 bg-indigo-600 text-white px-3 h-8 font-label text-xs font-semibold tracking-tight shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(15,23,42,0.2)] hover:bg-indigo-500 active:scale-[0.97] transition-all"
           >
-            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+            <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
               refresh
             </span>
             <span>Retry Camera</span>

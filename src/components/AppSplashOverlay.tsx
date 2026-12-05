@@ -7,6 +7,7 @@ type BootStage = 'engine' | 'database' | 'ready';
 
 export const AppSplashOverlay: React.FC = () => {
   const {
+    authChecking,
     aiModelReady,
     aiModelError,
     isLoading,
@@ -31,7 +32,7 @@ export const AppSplashOverlay: React.FC = () => {
   useEffect(() => {
     const engineDone = aiModelReady || Boolean(aiModelError) || timedOut;
     const dbDone =
-      (!isLoading && !isSyncingFaces && !dbConnectionStatus.checking) || timedOut;
+      (!authChecking && !isLoading && !isSyncingFaces && !dbConnectionStatus.checking) || timedOut;
 
     if (engineDone && dbDone) {
       setStage('ready');
@@ -39,6 +40,7 @@ export const AppSplashOverlay: React.FC = () => {
       setStage((prev) => (prev === 'ready' ? 'ready' : 'database'));
     }
   }, [
+    authChecking,
     aiModelReady,
     aiModelError,
     isLoading,

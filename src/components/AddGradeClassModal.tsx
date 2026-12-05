@@ -57,20 +57,17 @@ export const AddGradeClassModal: React.FC<AddGradeClassModalProps> = ({ open, on
             <h2 id="add-grade-title" className="font-title text-xl font-bold text-slate-900">
               Add Grade / Class
             </h2>
-            <p className="font-body text-xs text-slate-500">
-              Saved to Supabase and synced to Admin & Enrollment dropdowns
-            </p>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 inline-flex items-center justify-center transition-colors shrink-0"
-          >
-            <span className="material-symbols-outlined text-[20px]">close</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close modal"
+              className="w-7 h-7 rounded-md bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 active:scale-[0.97] inline-flex items-center justify-center shadow-[0_1px_1px_rgba(15,23,42,0.04)] transition-all shrink-0"
+            >
+              <span className="material-symbols-outlined text-[15px]">close</span>
+            </button>
+          </div>
 
         {error && (
           <div
@@ -132,20 +129,20 @@ export const AddGradeClassModal: React.FC<AddGradeClassModalProps> = ({ open, on
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 pt-2">
+          <div className="flex items-center justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 rounded-xl border border-slate-200 bg-slate-100 text-slate-800 px-4 py-3 font-label text-sm font-semibold hover:bg-slate-200 transition-colors min-h-[48px]"
+              className="rounded-md border border-slate-200 bg-white text-slate-700 px-3 h-8 font-label text-xs font-semibold tracking-tight hover:bg-slate-50 active:scale-[0.97] shadow-[0_1px_1px_rgba(15,23,42,0.04)] transition-all"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSaving}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 text-white px-4 py-3 font-label text-sm font-semibold shadow-sm hover:bg-blue-700 transition-colors min-h-[48px] disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-indigo-700/80 bg-indigo-600 text-white px-3.5 h-8 font-label text-xs font-semibold tracking-tight shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(15,23,42,0.12)] hover:bg-indigo-500 active:scale-[0.98] transition-all disabled:opacity-60"
             >
-              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                 add_circle
               </span>
               <span>{isSaving ? 'Saving...' : 'Save Grade'}</span>

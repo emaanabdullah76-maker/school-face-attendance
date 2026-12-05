@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AdminLockScreen } from '../components/AdminLockScreen';
 import { CameraFeedVisual, CameraStatus } from '../components/CameraFeedVisual';
 import { SupabasePermissionBanner } from '../components/SupabasePermissionBanner';
 import { useAttendance } from '../context/AttendanceContext';
@@ -62,8 +63,11 @@ const SEGMENT_OFFSETS = [0, -133.2, -266.4, -399.6, -532.8];
 
 export const FaceEnrollmentScreen: React.FC = () => {
   const {
+    isAdmin,
     navigateTo,
     previousScreen,
+    enrollmentPrefill,
+    clearEnrollmentPrefill,
     enrollStudent,
     classes,
     dbConnectionStatus,
@@ -111,6 +115,17 @@ export const FaceEnrollmentScreen: React.FC = () => {
 
   angleStatesRef.current = angleStates;
   isMutedRef.current = isMuted;
+
+  useEffect(() => {
+    if (enrollmentPrefill) {
+      setFullName(enrollmentPrefill.fullName);
+      setStudentCode(enrollmentPrefill.studentCode);
+      setGradeSection(enrollmentPrefill.gradeSection || classes[0]?.label || 'Grade 10 · Section A');
+      setSavedStudentId(null);
+      setFormError(null);
+      clearEnrollmentPrefill();
+    }
+  }, [enrollmentPrefill, clearEnrollmentPrefill, classes]);
 
   useEffect(() => {
     if (classes.length > 0 && !classes.some((c) => c.label === gradeSection)) {
@@ -340,21 +355,25 @@ export const FaceEnrollmentScreen: React.FC = () => {
     setScanStatusText(null);
   };
 
+  if (!isAdmin) {
+    return <AdminLockScreen />;
+  }
+
   return (
     <div className="w-full max-w-lg mx-auto flex flex-col gap-4">
       {/* Compact Header */}
-      <header className="flex items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl px-4 py-3.5 shadow-sm">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="flex items-center justify-between gap-3 bg-white border border-slate-200/90 rounded-2xl px-4 py-3 shadow-sm">
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             aria-label="Back to gate kiosk"
             onClick={() => navigateTo(previousScreen === 'enroll' ? 'kiosk' : previousScreen)}
-            className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-slate-100 text-slate-900 hover:bg-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 shrink-0"
+            className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 shrink-0 shadow-[0_1px_1px_rgba(15,23,42,0.04)]"
           >
-            <span className="material-symbols-outlined text-[20px]">arrow_back</span>
+            <span className="material-symbols-outlined text-[15px]">arrow_back</span>
           </button>
           <div className="flex flex-col min-w-0">
-            <h1 className="font-title text-xl font-bold text-slate-900 leading-tight truncate">
+            <h1 className="font-title text-lg sm:text-xl font-bold text-slate-950 leading-tight tracking-tight truncate">
               Enroll Student
             </h1>
             <span className="font-label text-xs text-slate-500">
@@ -363,7 +382,7 @@ export const FaceEnrollmentScreen: React.FC = () => {
           </div>
         </div>
 
-        <span className="font-label text-sm font-semibold text-blue-700 tabular-nums shrink-0 whitespace-nowrap">
+        <span className="inline-flex items-center rounded-md bg-indigo-50 border border-indigo-200/80 px-2 py-0.5 font-label text-[11px] font-semibold text-indigo-700 tabular-nums shrink-0 whitespace-nowrap">
           {doneCount} / 5 Done
         </span>
       </header>
@@ -373,10 +392,10 @@ export const FaceEnrollmentScreen: React.FC = () => {
       {/* 3D Face Capture Card — proper header row for Camera On/Off instead of corner overlap */}
       <section
         aria-label="3D Face Capture"
-        className="flex flex-col items-center gap-4 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm"
+        className="flex flex-col items-center gap-4 bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-sm"
       >
-        <div className="w-full flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
-          <span className="font-title text-base font-bold text-slate-900">
+        <div className="w-full flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+          <span className="font-title text-sm sm:text-base font-bold text-slate-950 tracking-tight">
             Live 3D Face Preview
           </span>
           <button
@@ -390,16 +409,16 @@ export const FaceEnrollmentScreen: React.FC = () => {
                 return !prev;
               });
             }}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 min-h-[42px] font-label text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+            className={`inline-flex items-center justify-center gap-1 rounded-md px-2 h-7 font-label text-[11px] font-semibold tracking-tight transition-all duration-150 whitespace-nowrap shrink-0 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
               cameraEnabled
-                ? 'bg-slate-100 border border-slate-200 text-slate-800 hover:bg-slate-200/70'
-                : 'bg-blue-600 text-white hover:bg-blue-700'
+                ? 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-[0_1px_1px_rgba(15,23,42,0.04)]'
+                : 'bg-indigo-600 border border-indigo-700/80 text-white hover:bg-indigo-700 shadow-xs'
             }`}
           >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+            <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
               {cameraEnabled ? 'videocam' : 'videocam_off'}
             </span>
-            <span>{cameraEnabled ? 'Camera On' : 'Camera Off'}</span>
+            <span>{cameraEnabled ? 'Cam On' : 'Cam Off'}</span>
           </button>
         </div>
 
@@ -469,15 +488,15 @@ export const FaceEnrollmentScreen: React.FC = () => {
         <button
           type="button"
           onClick={handleStart3DScan}
-          className={`w-full inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 font-label text-base font-semibold transition-colors min-h-[50px] shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+          className={`w-full inline-flex items-center justify-center gap-1.5 rounded-lg px-4 h-10 font-label text-xs sm:text-[13px] font-semibold tracking-tight transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
             isScanning3D
-              ? 'bg-amber-600 text-white hover:bg-amber-700'
+              ? 'bg-amber-500 border border-amber-600/80 text-white hover:bg-amber-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_1px_2px_rgba(15,23,42,0.12)]'
               : doneCount === 5
-                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                : 'bg-blue-600 text-white hover:bg-blue-700'
+                ? 'bg-emerald-600 border border-emerald-700/80 text-white hover:bg-emerald-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_1px_2px_rgba(15,23,42,0.12)]'
+                : 'bg-indigo-600 border border-indigo-700/80 text-white hover:bg-indigo-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(15,23,42,0.12)]'
           }`}
         >
-          <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
             {isScanning3D ? 'pause_circle' : doneCount === 5 ? 'replay' : '3d_rotation'}
           </span>
           <span>
@@ -489,7 +508,7 @@ export const FaceEnrollmentScreen: React.FC = () => {
           </span>
         </button>
 
-        {/* 5 Angle Step Buttons — stacked icon+label so nothing wraps or clips on narrow screens */}
+        {/* 5 Angle Step Buttons — Precision Matrix */}
         <div
           className="grid grid-cols-5 gap-1.5 w-full"
           role="group"
@@ -505,16 +524,16 @@ export const FaceEnrollmentScreen: React.FC = () => {
                 key={angle.label}
                 type="button"
                 onClick={() => handleAngleClick(idx)}
-                className={`flex flex-col items-center justify-center gap-1 rounded-xl py-2.5 px-1 font-label text-xs font-semibold transition-colors min-h-[54px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 px-1 font-label text-[11px] font-semibold tracking-tight transition-all duration-150 min-h-[44px] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
                   isDone
-                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                     : isActive
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : 'bg-slate-100 border border-slate-200 text-slate-600 hover:text-slate-900'
+                      ? 'bg-indigo-600 border border-indigo-700 text-white shadow-xs'
+                      : 'bg-slate-50 border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
                 <span
-                  className={`material-symbols-outlined text-[16px] ${
+                  className={`material-symbols-outlined text-[14px] ${
                     isDone ? 'material-symbols-filled' : ''
                   }`}
                   aria-hidden="true"
@@ -536,14 +555,16 @@ export const FaceEnrollmentScreen: React.FC = () => {
       <section aria-label="Student Details" className="flex-1 flex flex-col">
         <form
           onSubmit={handleSubmit}
-          className="rounded-2xl bg-white border border-slate-200 shadow-sm p-5 flex flex-col gap-4"
+          className="rounded-2xl bg-white border border-slate-200/90 shadow-sm p-4 sm:p-5 flex flex-col gap-4"
         >
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-title text-xl font-bold text-slate-900">Student Details</h2>
+            <h2 className="font-title text-lg font-bold text-slate-950 tracking-tight">
+              Student Details
+            </h2>
             <button
               type="button"
               onClick={handleResetForNewStudent}
-              className="font-label text-sm font-semibold text-blue-600 hover:underline min-h-[40px] px-2 whitespace-nowrap"
+              className="inline-flex items-center justify-center rounded-md bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 px-2.5 h-7 font-label text-[11px] font-semibold tracking-tight shadow-[0_1px_1px_rgba(15,23,42,0.04)] transition-all active:scale-[0.97] whitespace-nowrap"
             >
               New Student
             </button>
@@ -621,19 +642,19 @@ export const FaceEnrollmentScreen: React.FC = () => {
             </div>
           </div>
 
-          <footer className="pt-2 flex flex-col gap-3">
+          <footer className="pt-2 flex flex-col gap-2">
             <button
               type="submit"
               disabled={isSaving}
-              className={`w-full inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 font-label text-base font-semibold shadow-sm transition-colors min-h-[50px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-60 ${
+              className={`w-full inline-flex items-center justify-center gap-1.5 rounded-lg px-4 h-10 font-label text-xs sm:text-[13px] font-semibold tracking-tight transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 disabled:opacity-60 ${
                 savedStudentId
-                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                  : 'bg-blue-600 text-white hover:bg-blue-700'
+                  ? 'bg-emerald-600 border border-emerald-700/80 text-white hover:bg-emerald-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_1px_2px_rgba(15,23,42,0.12)]'
+                  : 'bg-indigo-600 border border-indigo-700/80 text-white hover:bg-indigo-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(15,23,42,0.12)]'
               }`}
             >
               {savedStudentId && (
                 <span
-                  className="material-symbols-outlined material-symbols-filled text-[20px]"
+                  className="material-symbols-outlined material-symbols-filled text-[16px]"
                   aria-hidden="true"
                 >
                   check_circle
@@ -652,16 +673,16 @@ export const FaceEnrollmentScreen: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigateTo('kiosk')}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-100 text-slate-900 px-4 py-3 font-label text-sm font-semibold hover:bg-slate-200 transition-colors min-h-[48px]"
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 px-3.5 h-9 font-label text-xs font-semibold tracking-tight hover:bg-indigo-100/80 active:scale-[0.98] transition-all"
               >
-                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                   center_focus_strong
                 </span>
                 <span>Open Gate Kiosk Scanner</span>
               </button>
             )}
 
-            <div className="pt-3 mt-1 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="pt-3 mt-1 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <span
                 className={`font-label text-xs leading-snug ${
                   dbConnectionStatus.ok === true
@@ -677,12 +698,12 @@ export const FaceEnrollmentScreen: React.FC = () => {
                 type="button"
                 disabled={dbConnectionStatus.checking}
                 onClick={() => runDbConnectionTest()}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-3.5 py-2 font-label text-xs font-semibold text-slate-800 hover:bg-slate-200 transition-colors shrink-0 disabled:opacity-60 min-h-[40px] whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 h-7 font-label text-[11px] font-semibold tracking-tight text-slate-700 shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-slate-50 active:scale-[0.97] transition-all shrink-0 disabled:opacity-60 whitespace-nowrap"
               >
-                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
                   database
                 </span>
-                <span>{dbConnectionStatus.checking ? 'Testing...' : 'Test DB Connection'}</span>
+                <span>{dbConnectionStatus.checking ? 'Testing...' : 'Test DB'}</span>
               </button>
             </div>
           </footer>

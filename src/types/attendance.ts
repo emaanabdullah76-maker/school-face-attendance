@@ -2,6 +2,46 @@ export type ScreenId = 'kiosk' | 'enroll' | 'admin' | 'teacher';
 
 export type GateMode = 'morning' | 'afternoon';
 
+export type AuthRole = 'admin' | 'staff';
+export type LoginAsMode = 'member' | 'admin';
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  role: AuthRole;
+  isPrimaryAdmin?: boolean;
+}
+
+export interface StaffAccountSummary {
+  id: string;
+  name: string;
+  role: AuthRole;
+  isPrimaryAdmin?: boolean;
+  createdAt: string;
+  active: boolean;
+}
+
+export interface AdminAccessRequestSummary {
+  id: string;
+  name: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface GeneratedStaffCredentials {
+  account: StaffAccountSummary;
+  credentials: {
+    password: string;
+    pin: string;
+  };
+}
+
+export interface EnrollmentPrefill {
+  fullName: string;
+  studentCode: string;
+  gradeSection: string;
+}
+
 /**
  * Daily attendance status computed by comparing today's Morning Entry (gate_in)
  * and Afternoon Exit (gate_out) logs:

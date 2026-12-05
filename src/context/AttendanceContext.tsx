@@ -7,14 +7,15 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { APP_CONFIG } from '../config/appConfig';
 import {
   addClassToSupabase,
   AngleEmbedding,
   CachedFaceEmbedding,
   computeClassSummary,
   computeSchoolKpis,
+  createStudentProfileInSupabase,
   DEFAULT_CLASS_OPTIONS,
+  deleteStudentFromSupabase,
   enrollStudentWithEmbeddings,
   fetchCachedFaceEmbeddings,
   fetchClassesFromSupabase,
@@ -27,14 +28,24 @@ import {
   MatchFaceResult,
   SchoolKpiSummary,
   testSupabaseConnection,
+  updateStudentProfileInSupabase,
   updateStudentStatusInSupabase,
 } from '../lib/attendanceService';
 import { unlockAudioEngine } from '../lib/audioFeedback';
+import {
+  fetchAdminRequests,
+  fetchAuthStatus,
+  loginWithPasswordPin,
+  setupFirstAdmin,
+} from '../lib/authClient';
 import { isFaceAiReady, preloadFaceAi } from '../lib/faceAi';
 import {
   AttendanceStatus,
+  AuthUser,
+  EnrollmentPrefill,
   GateMode,
   GateScanEvent,
+  LoginAsMode,
   SchoolClassOption,
   ScreenId,
   StudentRecord,
@@ -50,10 +61,33 @@ interface EnrollStudentInput {
 }
 
 interface AttendanceContextValue {
+  // Authentication & Role-Based Permissions (in-memory Bearer token)
+  authChecking: boolean;
+  hasAdminAccount: boolean | null;
+  authUser: AuthUser | null;
+  authToken: string | null;
+  isAdmin: boolean;
+  isPrimaryAdmin: boolean;
+  pendingAdminRequestCount: number;
+  refreshPendingAdminRequests: () => Promise<void>;
+  registerFirstAdmin: (input: { name: string; password: string; pin: string }) => Promise<void>;
+  signInWithPasswordPin: (
+    password: string,
+    pin: string,
+    loginAs?: LoginAsMode,
+  ) => Promise<AuthUser>;
+  signOut: () => void;
+
+  // Navigation
   activeScreen: ScreenId;
   setActiveScreen: (screen: ScreenId) => void;
   previousScreen: ScreenId;
   navigateTo: (screen: ScreenId) => void;
+  enrollmentPrefill: EnrollmentPrefill | null;
+  openEnrollForStudent: (prefill: EnrollmentPrefill) => void;
+  clearEnrollmentPrefill: () => void;
+
+  // Data & Face Cache
   students: StudentRecord[];
   classes: SchoolClassOption[];
   isLoading: boolean;
@@ -67,7 +101,21 @@ interface AttendanceContextValue {
   syncFacesCache: (options?: { silent?: boolean }) => Promise<void>;
   aiModelReady: boolean;
   aiModelError: string | null;
+
+  // Actions
   addClass: (input: { gradeName: string; section?: string; room?: string }) => Promise<SchoolClassOption>;
+  createStudentProfile: (input: {
+    name: string;
+    studentCode: string;
+    gradeSectionValue: string;
+  }) => Promise<StudentRecord>;
+  updateStudentProfile: (input: {
+    studentId: string;
+    name: string;
+    studentCode: string;
+    gradeSectionValue: string;
+  }) => Promise<void>;
+  removeStudent: (studentId: string) => Promise<void>;
   gateMode: GateMode;
   setGateMode: (mode: GateMode) => void;
   currentTime: Date;
@@ -89,16 +137,20 @@ interface AttendanceContextValue {
   runDbConnectionTest: () => Promise<void>;
   isMuted: boolean;
   toggleMute: () => void;
-  adminUnlocked: boolean;
-  unlockAdmin: (password: string, pin: string) => boolean;
-  lockAdmin: () => void;
 }
 
 const AttendanceContext = createContext<AttendanceContextValue | null>(null);
 
 export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [authChecking, setAuthChecking] = useState<boolean>(true);
+  const [hasAdminAccount, setHasAdminAccount] = useState<boolean | null>(null);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+
   const [activeScreen, setActiveScreenState] = useState<ScreenId>('kiosk');
   const [previousScreen, setPreviousScreen] = useState<ScreenId>('kiosk');
+  const [enrollmentPrefill, setEnrollmentPrefill] = useState<EnrollmentPrefill | null>(null);
+
   const [gateMode, setGateModeState] = useState<GateMode>(() =>
     new Date().getHours() >= 12 ? 'afternoon' : 'morning',
   );
@@ -107,7 +159,7 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [classes, setClasses] = useState<SchoolClassOption[]>(DEFAULT_CLASS_OPTIONS);
   const [recentScans, setRecentScans] = useState<GateScanEvent[]>([]);
   const [lastScan, setLastScan] = useState<GateScanEvent | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isPermissionError, setIsPermissionError] = useState<boolean>(false);
 
@@ -120,22 +172,16 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [aiModelError, setAiModelError] = useState<string | null>(null);
 
   const [isMuted, setIsMuted] = useState<boolean>(false);
-  const [adminUnlocked, setAdminUnlocked] = useState<boolean>(() => {
-    try {
-      return window.sessionStorage.getItem(APP_CONFIG.adminSessionStorageKey) === 'true';
-    } catch {
-      return false;
-    }
-  });
+
   const [dbConnectionStatus, setDbConnectionStatus] = useState<{
     checking: boolean;
     ok: boolean | null;
     message: string;
     isPermissionError: boolean;
   }>({
-    checking: true,
+    checking: false,
     ok: null,
-    message: 'Checking Supabase connection...',
+    message: 'Waiting for sign in...',
     isPermissionError: false,
   });
 
@@ -145,6 +191,55 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const inFlightScanKeysRef = useRef<Set<string>>(new Set());
   // Synchronous daily scan cache: student_id -> { gate_in?: string; gate_out?: string }
   const todayScanCacheRef = useRef<Map<string, { gate_in?: string; gate_out?: string }>>(new Map());
+
+  const isAdmin = authUser?.role === 'admin';
+  const isPrimaryAdmin = Boolean(authUser?.role === 'admin' && authUser?.isPrimaryAdmin);
+  const [pendingAdminRequestCount, setPendingAdminRequestCount] = useState<number>(0);
+
+  const refreshPendingAdminRequests = useCallback(async () => {
+    if (!authToken || !isPrimaryAdmin) {
+      setPendingAdminRequestCount(0);
+      return;
+    }
+    try {
+      const list = await fetchAdminRequests(authToken);
+      setPendingAdminRequestCount(list.length);
+    } catch {
+      // ignore transient error
+    }
+  }, [authToken, isPrimaryAdmin]);
+
+  useEffect(() => {
+    if (!authToken || !isPrimaryAdmin) {
+      setPendingAdminRequestCount(0);
+      return;
+    }
+    void refreshPendingAdminRequests();
+  }, [authToken, isPrimaryAdmin, refreshPendingAdminRequests]);
+
+  // Check whether the first Admin account has already been created on the server
+  useEffect(() => {
+    let mounted = true;
+    fetchAuthStatus()
+      .then((res) => {
+        if (mounted) {
+          setHasAdminAccount(res.hasAdmin);
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setHasAdminAccount(true);
+        }
+      })
+      .finally(() => {
+        if (mounted) {
+          setAuthChecking(false);
+        }
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Preload & warm up @vladmandic/human models immediately on app startup
   useEffect(() => {
@@ -179,6 +274,47 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     };
   }, []);
 
+  const registerFirstAdmin = useCallback(
+    async (input: { name: string; password: string; pin: string }) => {
+      try {
+        const res = await setupFirstAdmin(input);
+        setHasAdminAccount(true);
+        setAuthToken(res.token);
+        setAuthUser(res.user);
+        setActiveScreenState('admin');
+      } catch (err) {
+        const status = await fetchAuthStatus().catch(() => null);
+        if (status?.hasAdmin) {
+          setHasAdminAccount(true);
+        }
+        throw err;
+      }
+    },
+    [],
+  );
+
+  const signInWithPasswordPin = useCallback(
+    async (password: string, pin: string, loginAs?: LoginAsMode): Promise<AuthUser> => {
+      const res = await loginWithPasswordPin({ password, pin, loginAs });
+      setHasAdminAccount(true);
+      setAuthToken(res.token);
+      setAuthUser(res.user);
+      if (res.user.role === 'staff') {
+        setActiveScreenState((prev) => (prev === 'admin' || prev === 'enroll' ? 'kiosk' : prev));
+      }
+      return res.user;
+    },
+    [],
+  );
+
+  const signOut = useCallback(() => {
+    setAuthToken(null);
+    setAuthUser(null);
+    setPendingAdminRequestCount(0);
+    setActiveScreenState('kiosk');
+    setEnrollmentPrefill(null);
+  }, []);
+
   const toggleMute = useCallback(() => {
     unlockAudioEngine();
     setIsMuted((prev) => {
@@ -192,29 +328,6 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
       return next;
     });
-  }, []);
-
-  const unlockAdmin = useCallback((password: string, pin: string): boolean => {
-    const valid =
-      password === APP_CONFIG.adminPassword && pin.trim() === APP_CONFIG.adminPin;
-    if (valid) {
-      setAdminUnlocked(true);
-      try {
-        window.sessionStorage.setItem(APP_CONFIG.adminSessionStorageKey, 'true');
-      } catch {
-        // ignore storage restrictions
-      }
-    }
-    return valid;
-  }, []);
-
-  const lockAdmin = useCallback(() => {
-    setAdminUnlocked(false);
-    try {
-      window.sessionStorage.removeItem(APP_CONFIG.adminSessionStorageKey);
-    } catch {
-      // ignore
-    }
   }, []);
 
   const runDbConnectionTest = useCallback(async () => {
@@ -302,15 +415,17 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   }, []);
 
+  // Only load live student data & face embeddings once the user has signed in
   useEffect(() => {
+    if (!authUser) return;
     runDbConnectionTest();
     refreshData();
     syncFacesCache();
-  }, [runDbConnectionTest, refreshData, syncFacesCache]);
+  }, [authUser, runDbConnectionTest, refreshData, syncFacesCache]);
 
-  // Cross-device sync: while Gate Kiosk is open, automatically re-fetch face_embeddings & today's logs every 30s (and on tab focus)
+  // Cross-device sync: while Gate Kiosk is open & user signed in, auto-refresh every 30s
   useEffect(() => {
-    if (activeScreen !== 'kiosk') return;
+    if (!authUser || activeScreen !== 'kiosk') return;
 
     const syncNow = () => {
       void syncFacesCache({ silent: true });
@@ -331,7 +446,7 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       window.removeEventListener('focus', onVisibilityOrFocus);
       document.removeEventListener('visibilitychange', onVisibilityOrFocus);
     };
-  }, [activeScreen, syncFacesCache, refreshData]);
+  }, [authUser, activeScreen, syncFacesCache, refreshData]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -346,14 +461,26 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (screen !== activeScreen) {
         setPreviousScreen(activeScreen);
         setActiveScreenState(screen);
-        if (screen === 'kiosk') {
+        if (screen === 'kiosk' && authUser) {
           void syncFacesCache();
           void refreshData({ silent: true });
         }
       }
     },
-    [activeScreen, syncFacesCache, refreshData],
+    [activeScreen, authUser, syncFacesCache, refreshData],
   );
+
+  const openEnrollForStudent = useCallback(
+    (prefill: EnrollmentPrefill) => {
+      setEnrollmentPrefill(prefill);
+      navigateTo('enroll');
+    },
+    [navigateTo],
+  );
+
+  const clearEnrollmentPrefill = useCallback(() => {
+    setEnrollmentPrefill(null);
+  }, []);
 
   const setGateMode = (mode: GateMode) => {
     unlockAudioEngine();
@@ -362,6 +489,9 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const addClass = useCallback(
     async (input: { gradeName: string; section?: string; room?: string }) => {
+      if (!isAdmin) {
+        throw new Error('Administrator access required to add grades or classes.');
+      }
       const created = await addClassToSupabase(input);
       setClasses((prev) => {
         const exists = prev.some((c) => c.label.toLowerCase() === created.label.toLowerCase());
@@ -370,15 +500,49 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       });
       return created;
     },
-    [],
+    [isAdmin],
   );
 
-  /**
-   * Cross-device safe face match confirmation:
-   * 1. Enforces 10-second cooldown & in-flight lock.
-   * 2. Always verifies against Supabase `attendance_logs` for today BEFORE inserting a new row
-   *    so students scanned on Phone A cannot be double-logged on Phone B.
-   */
+  const createStudentProfile = useCallback(
+    async (input: { name: string; studentCode: string; gradeSectionValue: string }) => {
+      if (!isAdmin) {
+        throw new Error('Administrator access required to add students.');
+      }
+      const created = await createStudentProfileInSupabase(input);
+      await refreshData({ silent: true });
+      return created;
+    },
+    [isAdmin, refreshData],
+  );
+
+  const updateStudentProfile = useCallback(
+    async (input: {
+      studentId: string;
+      name: string;
+      studentCode: string;
+      gradeSectionValue: string;
+    }) => {
+      if (!isAdmin) {
+        throw new Error('Administrator access required to edit students.');
+      }
+      await updateStudentProfileInSupabase(input);
+      await Promise.all([refreshData({ silent: true }), syncFacesCache({ silent: true })]);
+    },
+    [isAdmin, refreshData, syncFacesCache],
+  );
+
+  const removeStudent = useCallback(
+    async (studentId: string) => {
+      if (!isAdmin) {
+        throw new Error('Administrator access required to remove students.');
+      }
+      await deleteStudentFromSupabase(studentId);
+      todayScanCacheRef.current.delete(studentId);
+      await Promise.all([refreshData({ silent: true }), syncFacesCache({ silent: true })]);
+    },
+    [isAdmin, refreshData, syncFacesCache],
+  );
+
   const confirmLocalFaceMatch = useCallback(
     async (candidate: LocalMatchCandidate): Promise<MatchFaceResult> => {
       const now = Date.now();
@@ -397,7 +561,6 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         };
       }
 
-      // Fast local check if this phone already knows today's scan
       const localDaily = todayScanCacheRef.current.get(candidate.studentId);
       const localExistingTime = isMorning ? localDaily?.gate_in : localDaily?.gate_out;
 
@@ -432,7 +595,6 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       inFlightScanKeysRef.current.add(cooldownKey);
       try {
-        // Query Supabase BEFORE inserting to prevent cross-device duplicates
         const dbResult = await insertGateAttendanceLogBackground({
           studentId: candidate.studentId,
           scanType,
@@ -556,6 +718,9 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   );
 
   const enrollStudent = async (input: EnrollStudentInput): Promise<StudentRecord> => {
+    if (!isAdmin) {
+      throw new Error('Administrator access required to enroll students.');
+    }
     const enrolled = await enrollStudentWithEmbeddings({
       name: input.name,
       studentCode: input.studentCode,
@@ -587,10 +752,24 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   return (
     <AttendanceContext.Provider
       value={{
+        authChecking,
+        hasAdminAccount,
+        authUser,
+        authToken,
+        isAdmin,
+        isPrimaryAdmin,
+        pendingAdminRequestCount,
+        refreshPendingAdminRequests,
+        registerFirstAdmin,
+        signInWithPasswordPin,
+        signOut,
         activeScreen,
         setActiveScreen: navigateTo,
         previousScreen,
         navigateTo,
+        enrollmentPrefill,
+        openEnrollForStudent,
+        clearEnrollmentPrefill,
         students,
         classes,
         isLoading,
@@ -605,6 +784,9 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         aiModelReady,
         aiModelError,
         addClass,
+        createStudentProfile,
+        updateStudentProfile,
+        removeStudent,
         gateMode,
         setGateMode,
         currentTime,
@@ -621,9 +803,6 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         runDbConnectionTest,
         isMuted,
         toggleMute,
-        adminUnlocked,
-        unlockAdmin,
-        lockAdmin,
       }}
     >
       {children}

@@ -5,7 +5,7 @@ import { useAttendance } from '../context/AttendanceContext';
 import { CLASS_COHORTS } from '../data/initialData';
 
 export const TeacherClassScreen: React.FC = () => {
-  const { students, classes, isLoading, currentTime, getClassSummary, toggleTeacherStudentStatus } =
+  const { authUser, students, classes, isLoading, currentTime, getClassSummary, toggleTeacherStudentStatus } =
     useAttendance();
   const [selectedClass, setSelectedClass] = useState<string>('Grade 10-A');
   const [absentOnly, setAbsentOnly] = useState(false);
@@ -62,8 +62,8 @@ export const TeacherClassScreen: React.FC = () => {
       {/* Top Header */}
       <header className="flex items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl px-4 py-4 shadow-sm">
         <div className="flex flex-col gap-0.5 min-w-0">
-          <h1 className="font-headline text-2xl font-bold text-slate-900 leading-tight">
-            Good morning, Mr. Ali
+          <h1 className="font-headline text-2xl font-bold text-slate-900 leading-tight truncate">
+            Good morning, {authUser?.name || 'Teacher'}
           </h1>
           <div className="flex items-center gap-2 flex-wrap">
             <p className="font-body text-sm text-slate-600">{formattedDate}</p>
@@ -97,7 +97,7 @@ export const TeacherClassScreen: React.FC = () => {
               <div
                 key={idx}
                 aria-hidden="true"
-                className="h-[44px] w-32 rounded-xl bg-white border border-slate-200 shrink-0 animate-pulse"
+                className="h-10 w-32 rounded-full bg-white border border-slate-200 shrink-0 animate-pulse"
               />
             ))
           : classTabs.map((cohort) => {
@@ -108,10 +108,10 @@ export const TeacherClassScreen: React.FC = () => {
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => setSelectedClass(cohort.classKey)}
-                  className={`inline-flex items-center justify-center rounded-xl px-4 py-2.5 font-label text-sm font-semibold transition-colors shrink-0 min-h-[44px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                  className={`inline-flex items-center justify-center rounded-md px-3 h-7 font-label text-xs font-semibold tracking-tight transition-all duration-150 shrink-0 whitespace-nowrap active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
                     isSelected
-                      ? 'bg-blue-600 text-white shadow-sm'
-                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                      ? 'bg-indigo-600 border border-indigo-700 text-white shadow-xs'
+                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
                   }`}
                 >
                   <span>{cohort.label}</span>
@@ -123,7 +123,7 @@ export const TeacherClassScreen: React.FC = () => {
       {/* Summary & Absent Only Filter Bar */}
       <section
         aria-label="Class attendance summary"
-        className="flex items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-sm min-h-[56px]"
+        className="flex items-center justify-between gap-3 bg-white border border-slate-200/90 rounded-2xl px-4 py-3 shadow-sm min-h-[56px]"
       >
         {isLoading && students.length === 0 ? (
           <>
@@ -139,7 +139,7 @@ export const TeacherClassScreen: React.FC = () => {
             <div className="flex items-center gap-2.5 shrink-0">
               <label
                 htmlFor="absent-toggle"
-                className="font-label text-sm font-medium text-slate-700 cursor-pointer select-none"
+                className="font-label text-xs sm:text-sm font-medium text-slate-700 cursor-pointer select-none"
               >
                 Absent Only
               </label>
@@ -150,13 +150,13 @@ export const TeacherClassScreen: React.FC = () => {
                 aria-checked={absentOnly}
                 aria-label="Show absent students only"
                 onClick={() => setAbsentOnly((prev) => !prev)}
-                className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                  absentOnly ? 'bg-blue-600' : 'bg-slate-300'
+                className={`relative inline-flex h-[30px] w-[52px] items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                  absentOnly ? 'bg-indigo-600' : 'bg-slate-300/90'
                 }`}
               >
                 <span
-                  className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-150 ${
-                    absentOnly ? 'translate-x-6' : 'translate-x-1'
+                  className={`inline-block h-6 w-6 rounded-full bg-white shadow-[0_2px_4px_rgba(0,0,0,0.2)] transition-transform duration-200 ${
+                    absentOnly ? 'translate-x-[24px]' : 'translate-x-[3px]'
                   }`}
                 />
               </button>
@@ -235,7 +235,7 @@ export const TeacherClassScreen: React.FC = () => {
                     type="button"
                     onClick={() => handleToggleStatus(student.id)}
                     title={isAbsent ? 'Mark student checked in' : 'Mark student absent'}
-                    className={`inline-flex items-center justify-center rounded-xl px-4 py-2 font-label text-xs font-semibold shrink-0 min-h-[42px] self-start sm:self-auto transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                    className={`inline-flex items-center justify-center rounded-md px-2.5 h-7 font-label text-[11px] font-semibold tracking-tight shrink-0 self-start sm:self-auto transition-all hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
                       isAbsent
                         ? 'bg-red-100 text-red-800 border border-red-200'
                         : 'bg-emerald-100 text-emerald-800 border border-emerald-200'

@@ -2,7 +2,9 @@ import React, { useMemo, useState } from 'react';
 import { AddGradeClassModal } from '../components/AddGradeClassModal';
 import { AdminLockScreen } from '../components/AdminLockScreen';
 import { OakridgeShieldLogo } from '../components/OakridgeShieldLogo';
+import { StaffAccessModal } from '../components/StaffAccessModal';
 import { StudentAvatar } from '../components/StudentAvatar';
+import { StudentFormModal } from '../components/StudentFormModal';
 import { SupabasePermissionBanner } from '../components/SupabasePermissionBanner';
 import { useAttendance } from '../context/AttendanceContext';
 import { downloadDailyAttendancePdf } from '../lib/pdfReport';
@@ -32,13 +34,13 @@ function getStatusBadgeConfig(status: AttendanceStatus): {
       };
     case 'no_afternoon':
       return {
-        label: 'No Afternoon Scan',
+        label: 'No Afternoon',
         classes: 'bg-amber-100 text-amber-900 border border-amber-200',
         icon: 'schedule',
       };
     case 'no_morning':
       return {
-        label: 'No Morning Scan',
+        label: 'No Morning',
         classes: 'bg-orange-100 text-orange-900 border border-orange-200',
         icon: 'wb_twilight',
       };
@@ -54,6 +56,9 @@ function getStatusBadgeConfig(status: AttendanceStatus): {
 
 export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOpenMenu }) => {
   const {
+    isAdmin,
+    isPrimaryAdmin,
+    pendingAdminRequestCount,
     students,
     classes,
     kpis,
@@ -62,16 +67,20 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
     isPermissionError,
     refreshData,
     setStudentStatus,
+    removeStudent,
     dbConnectionStatus,
     runDbConnectionTest,
-    adminUnlocked,
-    lockAdmin,
     currentTime,
   } = useAttendance();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [gradeFilter, setGradeFilter] = useState('all');
   const [addClassOpen, setAddClassOpen] = useState(false);
+  const [staffModalOpen, setStaffModalOpen] = useState(false);
+  const [studentModalOpen, setStudentModalOpen] = useState(false);
+  const [editingStudent, setEditingStudent] = useState<StudentRecord | null>(null);
+  const [studentPendingDelete, setStudentPendingDelete] = useState<StudentRecord | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [exportedPdf, setExportedPdf] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -111,7 +120,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
     });
   }, [students, searchQuery, gradeFilter]);
 
-  if (!adminUnlocked) {
+  if (!isAdmin) {
     return <AdminLockScreen />;
   }
 
@@ -135,35 +144,44 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!studentPendingDelete) return;
+    setActionError(null);
+    setIsDeleting(true);
+    try {
+      await removeStudent(studentPendingDelete.id);
+      setStudentPendingDelete(null);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to remove student.');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   return (
     <div className="w-full max-w-3xl mx-auto flex flex-col gap-4">
       {/* Top Header */}
-      <header className="flex items-center justify-between gap-2 sm:gap-3 bg-white border border-slate-200 rounded-2xl px-4 py-3.5 shadow-sm flex-wrap">
+      <header className="flex items-center justify-between gap-2 sm:gap-3 bg-white border border-slate-200/90 rounded-2xl px-4 py-3 shadow-sm flex-wrap">
         <div className="flex items-center gap-3 min-w-0">
           <OakridgeShieldLogo />
           <div className="flex flex-col min-w-0">
-            <h1 className="font-title text-xl font-bold text-slate-900 leading-tight truncate">
-              Emaan Attendance sys Admin
-            </h1>
+            <div className="flex items-center gap-2">
+              <h1 className="font-title text-lg sm:text-xl font-bold text-slate-950 leading-tight truncate">
+                Emaan Attendance sys Admin
+              </h1>
+              {isPrimaryAdmin && (
+                <span className="inline-flex items-center rounded-md bg-indigo-600 text-white px-2 py-0.5 font-label text-[10px] font-semibold shrink-0">
+                  Primary Admin
+                </span>
+              )}
+            </div>
             <span className="font-label text-xs text-slate-500">
-              Daily Attendance &amp; Grade Management
+              Students, Member Keys &amp; Daily Attendance
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={lockAdmin}
-            aria-label="Lock admin dashboard"
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-800 px-3 min-h-[44px] font-label text-xs font-semibold hover:bg-slate-200 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-          >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-              lock
-            </span>
-            <span>Lock</span>
-          </button>
-
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -171,10 +189,10 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
               refreshData();
             }}
             aria-label="Refresh attendance data"
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-900 px-3 min-h-[44px] font-label text-xs font-semibold hover:bg-slate-200 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 shrink-0"
+            className="inline-flex items-center justify-center gap-1 rounded-md bg-white border border-slate-200 text-slate-700 px-2.5 h-7 font-label text-[11px] font-semibold tracking-tight shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-slate-50 active:scale-[0.97] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 shrink-0"
           >
             <span
-              className={`material-symbols-outlined text-[18px] ${isLoading ? 'animate-spin' : ''}`}
+              className={`material-symbols-outlined text-[13px] ${isLoading ? 'animate-spin' : ''}`}
               aria-hidden="true"
             >
               refresh
@@ -186,9 +204,9 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
             type="button"
             onClick={onOpenMenu}
             aria-label="Open navigation menu"
-            className="md:hidden inline-flex items-center justify-center w-11 h-11 rounded-xl bg-slate-100 border border-slate-200 text-slate-900 hover:bg-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 shrink-0"
+            className="md:hidden inline-flex items-center justify-center w-7 h-7 rounded-md bg-white border border-slate-200 text-slate-700 shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-slate-50 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 shrink-0"
           >
-            <span className="material-symbols-outlined text-[22px]">menu</span>
+            <span className="material-symbols-outlined text-[16px]">menu</span>
           </button>
         </div>
       </header>
@@ -243,7 +261,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
         </div>
       )}
 
-      {/* KPI Section: 4-State Daily Summary (with animate-pulse skeletons while loading) */}
+      {/* KPI Section: 4-State Daily Summary */}
       <section aria-label="Attendance summary" className="grid grid-cols-2 md:grid-cols-4 gap-3 items-stretch">
         {isLoading && students.length === 0 ? (
           [0, 1, 2, 3].map((idx) => (
@@ -297,31 +315,31 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
         )}
       </section>
 
-      {/* Filter & Actions Card */}
-      <section aria-label="Filter and actions" className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col gap-3">
-        <div className="relative w-full">
-          <span
-            className="material-symbols-outlined text-[20px] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-            aria-hidden="true"
-          >
-            search
-          </span>
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            aria-label="Search students by name or ID"
-            placeholder="Search student name or ID..."
-            className="w-full rounded-xl border border-slate-300 bg-white pl-11 pr-4 py-2.5 font-body text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 min-h-[48px]"
-          />
-        </div>
-
+      {/* Filter & Admin Actions Card */}
+      <section aria-label="Filter and actions" className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-sm flex flex-col gap-3">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="relative sm:col-span-2">
+            <span
+              className="material-symbols-outlined text-[18px] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            >
+              search
+            </span>
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Search students by name or ID"
+              placeholder="Search student name or ID..."
+              className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-4 py-2 font-body text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 min-h-[42px]"
+            />
+          </div>
+
           <select
             value={gradeFilter}
             onChange={(e) => setGradeFilter(e.target.value)}
             aria-label="Filter by grade"
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-body text-sm font-medium text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 min-h-[48px]"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-body text-sm font-medium text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 min-h-[42px]"
           >
             <option value="all">All Grades</option>
             {gradeOptions.map((g) => (
@@ -330,40 +348,77 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
               </option>
             ))}
           </select>
+        </div>
 
-          <button
-            type="button"
-            onClick={() => setAddClassOpen(true)}
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 text-slate-900 px-4 py-2.5 font-label text-sm font-semibold hover:bg-slate-100 transition-colors min-h-[48px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-          >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-              add
-            </span>
-            <span>Add Grade / Class</span>
-          </button>
+        {/* Primary & Secondary Admin Controls */}
+        <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => {
+                setEditingStudent(null);
+                setStudentModalOpen(true);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 border border-indigo-700/80 text-white px-3 h-8 font-label text-xs font-semibold tracking-tight shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(15,23,42,0.12)] hover:bg-indigo-700 active:scale-[0.98] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+            >
+              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                person_add
+              </span>
+              <span>Add Student</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={handleDownloadPdf}
-            className={`w-full inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 font-label text-sm font-semibold shadow-sm transition-colors min-h-[48px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-              exportedPdf
-                ? 'bg-emerald-600 text-white'
-                : 'bg-blue-600 text-white hover:bg-blue-700'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-              {exportedPdf ? 'check' : 'picture_as_pdf'}
-            </span>
-            <span>{exportedPdf ? 'PDF Downloaded' : 'Download Daily PDF'}</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setStaffModalOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 px-3 h-8 font-label text-xs font-semibold tracking-tight hover:bg-indigo-100/80 active:scale-[0.98] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+            >
+              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                vpn_key
+              </span>
+              <span>Members &amp; Keys</span>
+              {isPrimaryAdmin && pendingAdminRequestCount > 0 && (
+                <span className="inline-flex items-center justify-center rounded bg-amber-500 text-white px-1 min-w-[16px] h-[16px] font-label text-[10px] font-bold tabular-nums">
+                  {pendingAdminRequestCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setAddClassOpen(true)}
+              className="inline-flex items-center justify-center gap-1 rounded-md border border-slate-200 bg-white text-slate-700 px-2.5 h-7 font-label text-[11px] font-semibold tracking-tight shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-slate-50 active:scale-[0.97] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+            >
+              <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                add
+              </span>
+              <span>Add Grade</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              className={`inline-flex items-center justify-center gap-1 rounded-md px-2.5 h-7 font-label text-[11px] font-semibold tracking-tight transition-all active:scale-[0.97] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                exportedPdf
+                  ? 'bg-emerald-600 border border-emerald-700 text-white'
+                  : 'bg-slate-900 border border-slate-950 text-white hover:bg-slate-800'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                {exportedPdf ? 'check' : 'picture_as_pdf'}
+              </span>
+              <span>{exportedPdf ? 'PDF Saved' : 'Daily PDF'}</span>
+            </button>
+          </div>
         </div>
       </section>
 
-      {/* Main List: Today's Gate Activity */}
+      {/* Main List: Student Roster & Today's Activity */}
       <section className="flex-1 flex flex-col gap-3" aria-label="Today's Gate Activity">
         <div className="flex items-center justify-between gap-2 px-1">
-          <h2 className="font-title text-xl font-bold text-slate-900">
-            Today&apos;s Gate Activity
+          <h2 className="font-title text-lg sm:text-xl font-bold text-slate-900">
+            Students &amp; Gate Activity
           </h2>
           <span className="font-label text-xs font-semibold text-slate-500 tabular-nums">
             {filteredStudents.length} {filteredStudents.length === 1 ? 'student' : 'students'}
@@ -386,7 +441,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
                     <div className="h-3 w-32 rounded-md bg-slate-100" />
                   </div>
                 </div>
-                <div className="h-10 w-28 rounded-xl bg-indigo-100/80 shrink-0" />
+                <div className="h-8 w-28 rounded-full bg-indigo-100/80 shrink-0" />
               </div>
             ))}
           </div>
@@ -397,7 +452,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
             </span>
             <p className="font-body text-sm text-slate-600 max-w-sm">
               {students.length === 0
-                ? 'No students enrolled in Supabase yet. Use Enroll Student to register a 3D face profile.'
+                ? 'No students enrolled yet. Tap Add Student above or open Enroll Student to register a 3D face profile.'
                 : 'No students match your current search or grade filter.'}
             </p>
             {(searchQuery || gradeFilter !== 'all') && (
@@ -407,7 +462,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
                   setSearchQuery('');
                   setGradeFilter('all');
                 }}
-                className="rounded-xl bg-blue-50 text-blue-700 border border-blue-200 px-4 py-2.5 font-label text-sm font-semibold min-h-[44px]"
+                className="rounded-md bg-white text-indigo-700 border border-indigo-200 px-3 h-7 font-label text-xs font-semibold hover:bg-indigo-50 active:scale-[0.97] transition-all"
               >
                 Clear Filters
               </button>
@@ -421,19 +476,26 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
               return (
                 <article
                   key={student.id}
-                  className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="rounded-2xl bg-white border border-slate-200/90 p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <StudentAvatar
                       name={student.name}
                       avatarUrl={student.avatarUrl}
-                      sizeClass="w-12 h-12"
+                      sizeClass="w-11 h-11"
                       borderClass="border border-slate-200"
                     />
                     <div className="flex flex-col min-w-0 gap-0.5">
-                      <h3 className="font-body text-base font-semibold text-slate-900 leading-tight truncate">
-                        {student.name}
-                      </h3>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <h3 className="font-body text-base font-semibold text-slate-950 leading-tight truncate">
+                          {student.name}
+                        </h3>
+                        {!student.faceEnrolled && (
+                          <span className="inline-flex items-center rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 font-label text-[10px] font-semibold shrink-0">
+                            No 3D Face
+                          </span>
+                        )}
+                      </div>
                       <span className="font-label text-xs text-slate-600 truncate">
                         {student.rawGradeLabel || `${student.grade} · ${student.section}`} · {student.studentCode}
                       </span>
@@ -443,17 +505,46 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => cycleStatus(student)}
-                    title="Tap to cycle daily status"
-                    className={`self-start sm:self-center inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 font-label text-xs font-semibold shrink-0 min-h-[40px] transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 whitespace-nowrap ${badge.classes}`}
-                  >
-                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                      {badge.icon}
-                    </span>
-                    <span>{badge.label}</span>
-                  </button>
+                  <div className="flex items-center gap-1.5 self-start sm:self-center shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => cycleStatus(student)}
+                      title="Tap to cycle daily status"
+                      className={`inline-flex items-center justify-center gap-1 rounded-md px-2.5 h-7 font-label text-[11px] font-semibold tracking-tight transition-all hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 whitespace-nowrap ${badge.classes}`}
+                    >
+                      <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                        {badge.icon}
+                      </span>
+                      <span>{badge.label}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingStudent(student);
+                        setStudentModalOpen(true);
+                      }}
+                      aria-label={`Edit ${student.name}`}
+                      title="Edit student"
+                      className="w-7 h-7 rounded-md bg-white border border-slate-200 text-slate-600 shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-slate-50 hover:text-slate-900 active:scale-[0.96] inline-flex items-center justify-center transition-all"
+                    >
+                      <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                        edit
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setStudentPendingDelete(student)}
+                      aria-label={`Remove ${student.name}`}
+                      title="Remove student"
+                      className="w-7 h-7 rounded-md bg-white border border-red-200 text-red-600 shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-red-50 active:scale-[0.96] inline-flex items-center justify-center transition-all"
+                    >
+                      <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                        delete
+                      </span>
+                    </button>
+                  </div>
                 </article>
               );
             })}
@@ -462,6 +553,64 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
       </section>
 
       <AddGradeClassModal open={addClassOpen} onClose={() => setAddClassOpen(false)} />
+      <StaffAccessModal open={staffModalOpen} onClose={() => setStaffModalOpen(false)} />
+      <StudentFormModal
+        open={studentModalOpen}
+        student={editingStudent}
+        onClose={() => {
+          setStudentModalOpen(false);
+          setEditingStudent(null);
+        }}
+      />
+
+      {/* Apple-Style In-App Confirmation Dialog for Student Deletion */}
+      {studentPendingDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-student-title"
+        >
+          <div
+            className="fixed inset-0 bg-slate-950/50 backdrop-blur-[2px]"
+            onClick={() => !isDeleting && setStudentPendingDelete(null)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-full max-w-sm rounded-3xl bg-white border border-slate-200 shadow-xl p-5 flex flex-col gap-4 text-center">
+            <div className="mx-auto w-11 h-11 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center">
+              <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
+                person_remove
+              </span>
+            </div>
+            <div className="flex flex-col gap-1">
+              <h2 id="delete-student-title" className="font-title text-lg font-bold text-slate-950">
+                Remove {studentPendingDelete.name}?
+              </h2>
+              <p className="font-body text-xs text-slate-600 leading-relaxed">
+                This permanently removes their profile ({studentPendingDelete.studentCode}), 3D face embeddings, and attendance logs from Supabase.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setStudentPendingDelete(null)}
+                className="flex-1 rounded-md border border-slate-200 bg-white text-slate-700 h-8 font-label text-xs font-semibold hover:bg-slate-50 active:scale-[0.97] transition-all"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={handleConfirmDelete}
+                className="flex-1 rounded-md bg-red-600 border border-red-700 text-white h-8 font-label text-xs font-semibold hover:bg-red-700 active:scale-[0.97] transition-all disabled:opacity-60"
+              >
+                {isDeleting ? 'Removing...' : 'Remove'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
