@@ -1,0 +1,318 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Class Attendance — Oakridge Academy</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="701c129df77a569e===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#166534',
+        'amber': '#B45309',
+        'on-amber': '#FFFFFF',
+        'amber-container': '#FEF3C7',
+        'on-amber-container': '#92400E',
+        'light-primary': '#2563EB',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#DBEAFE',
+        'light-on-primary-container': '#1E40AF',
+        'light-secondary': '#475569',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E2E8F0',
+        'light-on-secondary-container': '#1E293B',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#F8FAFC',
+        'light-surface-dim': '#E2E8F0',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F5F9',
+        'light-surface-container': '#E2E8F0',
+        'light-surface-container-high': '#CBD5E1',
+        'light-surface-container-highest': '#94A3B8',
+        'light-on-surface': '#0F172A',
+        'light-surface-variant': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#CBD5E1',
+        'light-inverse-surface': '#0F172A',
+        'light-inverse-on-surface': '#F8FAFC',
+        'light-inverse-primary': '#93C5FD',
+        'dark-primary': '#93C5FD',
+        'dark-on-primary': '#1E3A8A',
+        'dark-primary-container': '#1D4ED8',
+        'dark-on-primary-container': '#DBEAFE',
+        'dark-secondary': '#94A3B8',
+        'dark-on-secondary': '#0F172A',
+        'dark-secondary-container': '#334155',
+        'dark-on-secondary-container': '#E2E8F0',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0F172A',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#0F172A',
+        'dark-surface-dim': '#0F172A',
+        'dark-surface-bright': '#1E293B',
+        'dark-surface-container-lowest': '#020617',
+        'dark-surface-container-low': '#1E293B',
+        'dark-surface-container': '#334155',
+        'dark-surface-container-high': '#475569',
+        'dark-surface-container-highest': '#64748B',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-variant': '#334155',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-inverse-surface': '#F8FAFC',
+        'dark-inverse-on-surface': '#0F172A',
+        'dark-inverse-primary': '#2563EB',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Source Code Pro"', 'sans-serif'],
+        'headline': ['"Afacad Flux"', 'sans-serif'],
+        'title': ['"Afacad Flux"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-md-mobile': ['24px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'title-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'title-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@600;700&amp;family=Instrument+Sans:wght@500;600&amp;family=Source+Code+Pro:wght@600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-screen flex flex-col max-w-md mx-auto px-gutter-md py-gutter-md gap-gutter-md">
+
+    <!-- Top Header: Teacher Greeting & Today's Date -->
+    <header class="flex items-center justify-between gap-gutter-sm bg-light-surface-container-lowest border border-light-outline-variant rounded-lg px-gutter-md py-gutter-md shadow-sm">
+      <div class="flex flex-col gap-gutter-xs min-w-0">
+        <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface leading-tight">Good morning, Mr. Ali</h1>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant">Friday, December 4, 2026</p>
+      </div>
+      <div class="w-10 h-10 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">school</span>
+      </div>
+    </header>
+
+    <!-- Horizontal Scrollable Class Selector Pills -->
+    <nav aria-label="Class selector" class="flex items-center gap-gutter-sm overflow-x-auto no-scrollbar">
+      <!-- COMPONENT: button-primary -->
+      <button type="button" data-class-name="Grade 10-A" data-summary="26 Present · 2 Absent" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" aria-pressed="true" class="class-pill inline-flex items-center justify-center rounded-full bg-light-primary text-light-on-primary px-gutter-md py-gutter-sm font-label text-label-lg shadow-sm transition-colors duration-state-change ease-state-change shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+        <span data-design-text-token="label-lg">Grade 10-A</span>
+      </button>
+
+      <button type="button" data-class-name="Grade 10-B" data-summary="24 Present · 3 Absent" data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" aria-pressed="false" class="class-pill inline-flex items-center justify-center rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface-variant px-gutter-md py-gutter-sm font-label text-label-lg transition-colors duration-state-change ease-state-change hover:text-light-on-surface shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+        <span data-design-text-token="label-lg">Grade 10-B</span>
+      </button>
+
+      <button type="button" data-class-name="Grade 11-A" data-summary="28 Present · 1 Absent" data-component-id="button-tertiary" data-component-type="button" data-component-variant="tertiary" aria-pressed="false" class="class-pill inline-flex items-center justify-center rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface-variant px-gutter-md py-gutter-sm font-label text-label-lg transition-colors duration-state-change ease-state-change hover:text-light-on-surface shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+        <span data-design-text-token="label-lg">Grade 11-A</span>
+      </button>
+    </nav>
+
+    <!-- Summary Bar: "26 Present · 2 Absent" (Left) + "Absent Only" Toggle Switch (Right) -->
+    <section aria-label="Class attendance summary" class="flex items-center justify-between gap-gutter-sm bg-light-surface-container-lowest border border-light-outline-variant rounded-lg px-gutter-md py-gutter-sm shadow-sm">
+      <span id="summary-text" data-design-text-token="label-lg" class="font-label text-label-lg text-light-on-surface tabular-nums">26 Present · 2 Absent</span>
+
+      <div class="flex items-center gap-gutter-sm shrink-0">
+        <label for="absent-toggle" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant cursor-pointer">Absent Only</label>
+        <button id="absent-toggle" type="button" role="switch" aria-checked="false" aria-label="Show absent students only" class="relative inline-flex h-6 w-11 items-center rounded-full bg-light-surface-container-high transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary">
+          <span id="absent-knob" class="inline-block h-4 w-4 translate-x-1 rounded-full bg-light-surface-bright shadow-sm transition-transform duration-state-change ease-state-change"></span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Main List: Vertical Student Cards -->
+    <main class="flex-1 flex flex-col gap-gutter-sm">
+      <article data-status="present" class="roster-card rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md shadow-sm flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <!-- COMPONENT: avatar-image -->
+          <div data-component-id="avatar-image" data-component-type="avatar" data-component-variant="image" role="img" aria-label="Student avatar of Maya Lin" class="w-12 h-12 rounded-full overflow-hidden border border-light-outline-variant bg-light-surface-container-low shrink-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAdifNzXOPgMARjLXl8TVvWTm-uXFdLHpKSNMrSCwaP9n7m6QUnTnApWzBGMOXiBNorOe_xd8UW8aCHJtdXVdQ_QfXyPTAV5vfAXkSKsO0LCbf8ygWDiv5He1tXQdYMYZk3csZGzG5aC7LZNTQ9_CvS1Z2bAJJCaeHq85zveVPUpFZs0wcsJYPFnuCk-12NbcAYCAT5IbHqo6Th5_3Ls1GWr6S6KX2MJCZC0bQwInTNz6JT-SMhsSGkXNVljyFW" alt="Maya Lin" class="w-full h-full object-cover" data-stitch-original-src="95714467e01cb761===../../images/student_avatar_maya.jpg">
+          </div>
+          <div class="flex flex-col min-w-0">
+            <h2 data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface leading-tight">Maya Lin</h2>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant tabular-nums">Gate Entry · 07:58 AM</span>
+          </div>
+        </div>
+
+        <span data-design-text-token="label-md" class="inline-flex items-center rounded-full bg-success-container text-on-success-container px-gutter-md py-gutter-xs font-label text-label-md shrink-0">Present</span>
+      </article>
+
+      <article data-status="absent" class="roster-card rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md shadow-sm flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <!-- COMPONENT: avatar-image -->
+          <div data-component-id="avatar-image" data-component-type="avatar" data-component-variant="image" role="img" aria-label="Student avatar of Mateo Silva" class="w-12 h-12 rounded-full overflow-hidden border border-light-outline-variant bg-light-surface-container-low shrink-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCdEpyjWUVIRuAuUGYZqLNxcRUCDR2Ku4SR8VCcQI6gRedG-rBvgyKmRsheXfhptVPaYyNsTNLvGb1Js2mf5wRzTKUm7WoahDMPUlkqeRwXoVSlBSAC_-pAq4topx_HFAkDNRmmUbjHmUhUiY21SApRXQzuGYkkmC9B_myYLRZ_358snvMXf_-6_InMdwqEG7y1EogVzrdQwZdTMxrpVitJsXoLjPzG9-oIZd8AT4CXuqCTQCnjG6R25j1G_6qmUg" alt="Mateo Silva" class="w-full h-full object-cover" data-stitch-original-src="c4ec058b5001e858===../../images/student_avatar_mateo.jpg">
+          </div>
+          <div class="flex flex-col min-w-0">
+            <h2 data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface leading-tight">Mateo Silva</h2>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-outline">Gate Entry · Not arrived</span>
+          </div>
+        </div>
+
+        <span data-design-text-token="label-md" class="inline-flex items-center rounded-full bg-light-error-container text-light-on-error-container px-gutter-md py-gutter-xs font-label text-label-md shrink-0">Absent</span>
+      </article>
+
+      <article data-status="present" class="roster-card rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md shadow-sm flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <!-- COMPONENT: avatar-image -->
+          <div data-component-id="avatar-image" data-component-type="avatar" data-component-variant="image" role="img" aria-label="Student avatar of Priya Patel" class="w-12 h-12 rounded-full overflow-hidden border border-light-outline-variant bg-light-surface-container-low shrink-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrB2Blbr_Tos7nheRoUDO-QI7Z5NolHZiO5zvvaXHn-Z20Bc5MrU_4wRi3P8KlNb2TXP1oU1uJ1r_4IP8cFL39aUU5fr3hpJf_TEN_q34ibQvptmXX74WS99CFTkeJmkD-5y4W7E0TrxhvxjWh-LVs79fPXQvJtnnnzMAasb4v2a6zf5OJ7L58uhdSmZEy_CWO_41ccD7jyyEjEwo0ycE28fKbemp5BKS8QX_P-MXeOH_4Nj9uHTLgZRWoNDTGZBag" alt="Priya Patel" class="w-full h-full object-cover" data-stitch-original-src="7c6c7e76733bc8ff===../../images/student_avatar_priya.jpg">
+          </div>
+          <div class="flex flex-col min-w-0">
+            <h2 data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface leading-tight">Priya Patel</h2>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant tabular-nums">Gate Entry · 08:04 AM</span>
+          </div>
+        </div>
+
+        <span data-design-text-token="label-md" class="inline-flex items-center rounded-full bg-success-container text-on-success-container px-gutter-md py-gutter-xs font-label text-label-md shrink-0">Present</span>
+      </article>
+
+      <article data-status="present" class="roster-card rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md shadow-sm flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <!-- COMPONENT: avatar-image -->
+          <div data-component-id="avatar-image" data-component-type="avatar" data-component-variant="image" role="img" aria-label="Student avatar of Ethan Brooks" class="w-12 h-12 rounded-full overflow-hidden border border-light-outline-variant bg-light-surface-container-low shrink-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrC1c__c2M0jy6T2eyWQ9_R07-GtpFFJx0lPwKBY739kuUHvRJB6ibjxAhdOFAR0jEyo7-HNOVyQflBb5iJ7danwx4oL_AkBJWVqAeQaFQrwhhuVNZ6j4fnZsa7SpHsgMpSThJznYBkYfURR8Gr7aNwu9KKf9UzxWP0F_T43YLao3k1GnDtTM3QKUQpD0301iPZYShqWjrZblDmA5t_yg-P70fRVFzUmE47205lx1DpxzqjzlYXt78FWhgdmqkTZ" alt="Ethan Brooks" class="w-full h-full object-cover" data-stitch-original-src="94d828ff74bc5228===../../images/student_avatar_ethan.jpg">
+          </div>
+          <div class="flex flex-col min-w-0">
+            <h2 data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface leading-tight">Ethan Brooks</h2>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant tabular-nums">Gate Entry · 07:45 AM</span>
+          </div>
+        </div>
+
+        <span data-design-text-token="label-md" class="inline-flex items-center rounded-full bg-success-container text-on-success-container px-gutter-md py-gutter-xs font-label text-label-md shrink-0">Present</span>
+      </article>
+    </main>
+
+  </div>
+
+  <script>
+    (function () {
+      const pills = document.querySelectorAll('.class-pill');
+      const summaryText = document.getElementById('summary-text');
+      const toggleBtn = document.getElementById('absent-toggle');
+      const toggleKnob = document.getElementById('absent-knob');
+      const cards = document.querySelectorAll('.roster-card');
+      let absentOnly = false;
+
+      pills.forEach(function (pill) {
+        pill.addEventListener('click', function () {
+          pills.forEach(function (p) {
+            p.setAttribute('aria-pressed', 'false');
+            p.className = 'class-pill inline-flex items-center justify-center rounded-full bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface-variant px-gutter-md py-gutter-sm font-label text-label-lg transition-colors duration-state-change ease-state-change hover:text-light-on-surface shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary';
+          });
+          pill.setAttribute('aria-pressed', 'true');
+          pill.className = 'class-pill inline-flex items-center justify-center rounded-full bg-light-primary text-light-on-primary px-gutter-md py-gutter-sm font-label text-label-lg shadow-sm transition-colors duration-state-change ease-state-change shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary';
+          summaryText.textContent = pill.getAttribute('data-summary') || '26 Present · 2 Absent';
+        });
+      });
+
+      toggleBtn.addEventListener('click', function () {
+        absentOnly = !absentOnly;
+        toggleBtn.setAttribute('aria-checked', String(absentOnly));
+
+        if (absentOnly) {
+          toggleBtn.classList.remove('bg-light-surface-container-high');
+          toggleBtn.classList.add('bg-light-primary');
+          toggleKnob.classList.remove('translate-x-1');
+          toggleKnob.classList.add('translate-x-6');
+        } else {
+          toggleBtn.classList.remove('bg-light-primary');
+          toggleBtn.classList.add('bg-light-surface-container-high');
+          toggleKnob.classList.remove('translate-x-6');
+          toggleKnob.classList.add('translate-x-1');
+        }
+
+        cards.forEach(function (card) {
+          const isAbsent = card.getAttribute('data-status') === 'absent';
+          if (absentOnly && !isAbsent) {
+            card.classList.add('hidden');
+          } else {
+            card.classList.remove('hidden');
+          }
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

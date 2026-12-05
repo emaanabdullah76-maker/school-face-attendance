@@ -1,0 +1,380 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Enroll Student — Oakridge Academy</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="701c129df77a569e===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#166534',
+        'amber': '#B45309',
+        'on-amber': '#FFFFFF',
+        'amber-container': '#FEF3C7',
+        'on-amber-container': '#92400E',
+        'light-primary': '#2563EB',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#DBEAFE',
+        'light-on-primary-container': '#1E40AF',
+        'light-secondary': '#475569',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E2E8F0',
+        'light-on-secondary-container': '#1E293B',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#F8FAFC',
+        'light-surface-dim': '#E2E8F0',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F5F9',
+        'light-surface-container': '#E2E8F0',
+        'light-surface-container-high': '#CBD5E1',
+        'light-surface-container-highest': '#94A3B8',
+        'light-on-surface': '#0F172A',
+        'light-surface-variant': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#CBD5E1',
+        'light-inverse-surface': '#0F172A',
+        'light-inverse-on-surface': '#F8FAFC',
+        'light-inverse-primary': '#93C5FD',
+        'dark-primary': '#93C5FD',
+        'dark-on-primary': '#1E3A8A',
+        'dark-primary-container': '#1D4ED8',
+        'dark-on-primary-container': '#DBEAFE',
+        'dark-secondary': '#94A3B8',
+        'dark-on-secondary': '#0F172A',
+        'dark-secondary-container': '#334155',
+        'dark-on-secondary-container': '#E2E8F0',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0F172A',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#0F172A',
+        'dark-surface-dim': '#0F172A',
+        'dark-surface-bright': '#1E293B',
+        'dark-surface-container-lowest': '#020617',
+        'dark-surface-container-low': '#1E293B',
+        'dark-surface-container': '#334155',
+        'dark-surface-container-high': '#475569',
+        'dark-surface-container-highest': '#64748B',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-variant': '#334155',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-inverse-surface': '#F8FAFC',
+        'dark-inverse-on-surface': '#0F172A',
+        'dark-inverse-primary': '#2563EB',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '10px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Source Code Pro"', 'sans-serif'],
+        'headline': ['"Afacad Flux"', 'sans-serif'],
+        'title': ['"Afacad Flux"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '40px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-md-mobile': ['24px', { lineHeight: '28px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'title-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '700' }],
+        'title-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Afacad+Flux:wght@600;700&amp;family=Instrument+Sans:wght@500;600&amp;family=Source+Code+Pro:wght@600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+
+    @keyframes segmentPulse {
+      0%, 100% {
+        opacity: 1;
+      }
+      50% {
+        opacity: 0.55;
+      }
+    }
+
+    .segment-active {
+      animation: segmentPulse 1.8s ease-in-out infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .segment-active {
+        animation: none;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-screen flex flex-col max-w-md mx-auto px-gutter-md py-gutter-md gap-gutter-md">
+
+    <!-- Top: Compact Page Header -->
+    <header class="flex items-center justify-between gap-gutter-sm bg-light-surface-container-lowest border border-light-outline-variant rounded-lg px-gutter-md py-gutter-sm shadow-sm">
+      <div class="flex items-center gap-gutter-sm">
+        <!-- COMPONENT: button-icon -->
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Back to gate kiosk" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-low text-light-on-surface transition-colors duration-state-change ease-state-change hover:bg-light-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary shrink-0">
+          <span class="material-symbols-outlined text-[20px]">arrow_back</span>
+        </button>
+        <div class="flex flex-col">
+          <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface leading-tight">Enroll Student</h1>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant">3D Face Profile Setup</span>
+        </div>
+      </div>
+
+      <span id="angle-counter" data-design-text-token="label-md" class="inline-flex items-center rounded-full bg-light-primary-container text-light-on-primary-container px-gutter-sm py-gutter-xs font-label text-label-md tabular-nums shrink-0">2 / 5 Done</span>
+    </header>
+
+    <!-- Upper Section: Circular Camera Preview + 5-Segment Progress Ring + Instruction Pill + 5 Angle Badges -->
+    <section aria-label="3D Face Capture" class="flex flex-col items-center gap-gutter-md bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md shadow-sm">
+
+      <!-- Face ID Style Circular Preview with 5-Segment SVG Ring -->
+      <div class="relative w-56 h-56 flex items-center justify-center">
+        <!-- 5-Segment Circular Progress Ring (Circumference = 2 * pi * 106 = 666.02; 5 segments = ~121px arc + ~12.2px gap) -->
+        <svg class="absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 240 240" aria-hidden="true">
+          <!-- Segment 1: Front (Completed - Success Green) -->
+          <circle id="ring-seg-0" cx="120" cy="120" r="106" fill="none" stroke="#15803D" stroke-width="8" stroke-linecap="round" stroke-dasharray="116 550.02" stroke-dashoffset="0"></circle>
+          <!-- Segment 2: Left (Completed - Success Green) -->
+          <circle id="ring-seg-1" cx="120" cy="120" r="106" fill="none" stroke="#15803D" stroke-width="8" stroke-linecap="round" stroke-dasharray="116 550.02" stroke-dashoffset="-133.2"></circle>
+          <!-- Segment 3: Right (Active - Deep Indigo) -->
+          <circle id="ring-seg-2" cx="120" cy="120" r="106" fill="none" stroke="#2563EB" stroke-width="8" stroke-linecap="round" stroke-dasharray="116 550.02" stroke-dashoffset="-266.4" class="segment-active"></circle>
+          <!-- Segment 4: Up (Pending - Slate Outline) -->
+          <circle id="ring-seg-3" cx="120" cy="120" r="106" fill="none" stroke="#CBD5E1" stroke-width="8" stroke-linecap="round" stroke-dasharray="116 550.02" stroke-dashoffset="-399.6"></circle>
+          <!-- Segment 5: Down (Pending - Slate Outline) -->
+          <circle id="ring-seg-4" cx="120" cy="120" r="106" fill="none" stroke="#CBD5E1" stroke-width="8" stroke-linecap="round" stroke-dasharray="116 550.02" stroke-dashoffset="-532.8"></circle>
+        </svg>
+
+        <!-- Circular Live Camera Preview -->
+        <div class="w-44 h-44 rounded-full overflow-hidden border-2 border-light-outline-variant bg-light-surface-container-low shadow-inner">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrC28rqSeTn9ab7lT4F8OUdmVRisT7hzYJTqv8jGafUOadLh5SIXIu-PHf4nbhX5NvrMA5qFkn8Eahd4gWANIdfTjrE4k4JBES9z3hzJwK5HcqQCPQF7tugEYOLPtqIlIPOteHJdXQb2CYtZXUCM0Jpld9zWyZOEg3JZgBkffqh0vq1tp5MjaiK94SWbYsrm1P-hIWWWuAJkL_nWdrDI0Juau3bqTnzmLdENa67phE8OIodUnc1CJUny2ZFoyZ8U" alt="3D face enrollment camera preview" class="w-full h-full object-cover object-center" data-stitch-original-src="4dc69e91de401fd2===../../images/camera_feed_student.jpg">
+        </div>
+      </div>
+
+      <!-- Instruction Pill -->
+      <div class="inline-flex items-center gap-gutter-xs rounded-full bg-light-primary-container text-light-on-primary-container px-gutter-md py-gutter-xs">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">face_retouching_natural</span>
+        <span id="instruction-pill" data-design-text-token="label-md" class="font-label text-label-md">Slowly turn your head to the right</span>
+      </div>
+
+      <!-- 5 Compact Angle Indicator Badges -->
+      <div class="grid grid-cols-5 gap-gutter-xs w-full" role="group" aria-label="Head angle capture progress">
+        <button type="button" data-angle-idx="0" class="angle-badge inline-flex items-center justify-center gap-gutter-xs rounded-full bg-success-container text-on-success-container py-gutter-xs px-gutter-xs font-label text-label-md transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[14px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">check_circle</span>
+          <span data-design-text-token="label-md">Front</span>
+        </button>
+
+        <button type="button" data-angle-idx="1" class="angle-badge inline-flex items-center justify-center gap-gutter-xs rounded-full bg-success-container text-on-success-container py-gutter-xs px-gutter-xs font-label text-label-md transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[14px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">check_circle</span>
+          <span data-design-text-token="label-md">Left</span>
+        </button>
+
+        <button type="button" data-angle-idx="2" class="angle-badge inline-flex items-center justify-center gap-gutter-xs rounded-full bg-light-primary text-light-on-primary py-gutter-xs px-gutter-xs font-label text-label-md shadow-sm transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">radio_button_checked</span>
+          <span data-design-text-token="label-md">Right</span>
+        </button>
+
+        <button type="button" data-angle-idx="3" class="angle-badge inline-flex items-center justify-center gap-gutter-xs rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant py-gutter-xs px-gutter-xs font-label text-label-md transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">radio_button_unchecked</span>
+          <span data-design-text-token="label-md">Up</span>
+        </button>
+
+        <button type="button" data-angle-idx="4" class="angle-badge inline-flex items-center justify-center gap-gutter-xs rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant py-gutter-xs px-gutter-xs font-label text-label-md transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">radio_button_unchecked</span>
+          <span data-design-text-token="label-md">Down</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Lower Section: Student Details Form Card -->
+    <section aria-label="Student Details" class="flex-1 flex flex-col">
+      <!-- COMPONENT: card-action -->
+      <form id="enroll-form" data-component-id="card-action" data-component-type="card" data-component-variant="action" class="rounded-lg bg-light-surface-container-lowest border border-light-outline-variant shadow-sm p-gutter-md flex flex-col gap-gutter-md">
+        <header>
+          <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Student Details</h2>
+        </header>
+
+        <div class="flex flex-col gap-gutter-md">
+          <!-- Full Name -->
+          <div class="flex flex-col gap-gutter-xs">
+            <label for="full-name" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Full Name</label>
+            <input id="full-name" type="text" value="Maya Lin" placeholder="Enter student full name" class="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary/20">
+          </div>
+
+          <!-- Student ID -->
+          <div class="flex flex-col gap-gutter-xs">
+            <label for="student-id" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Student ID</label>
+            <input id="student-id" type="text" value="OAK-2026-1042" placeholder="e.g. OAK-2026-1042" class="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface tabular-nums placeholder:text-light-outline focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary/20">
+          </div>
+
+          <!-- Grade / Section Dropdown -->
+          <div class="flex flex-col gap-gutter-xs">
+            <label for="grade-section" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Grade / Section</label>
+            <select id="grade-section" class="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface focus:border-light-primary focus:outline-none focus:ring-2 focus:ring-light-primary/20">
+              <option value="10-204" selected>Grade 10 · Section A (Room 204)</option>
+              <option value="9-102">Grade 9 · Section B (Room 102)</option>
+              <option value="11-305">Grade 11 · Section A (Room 305)</option>
+              <option value="12-401">Grade 12 · Section C (Room 401)</option>
+            </select>
+          </div>
+        </div>
+
+        <footer class="pt-gutter-xs">
+          <!-- COMPONENT: button-primary -->
+          <button id="save-profile-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="w-full inline-flex items-center justify-center gap-gutter-sm rounded-full bg-light-primary text-light-on-primary px-gutter-lg py-gutter-sm font-label text-label-lg shadow-sm transition-colors duration-state-change ease-state-change hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 active:scale-[0.99]">
+            <span data-design-text-token="label-lg">Save Student Profile</span>
+          </button>
+        </footer>
+      </form>
+    </section>
+
+  </div>
+
+  <script>
+    (function () {
+      const instructions = [
+        'Look straight into the camera',
+        'Slowly turn your head to the left',
+        'Slowly turn your head to the right',
+        'Tilt your chin slightly up',
+        'Tilt your chin slightly down'
+      ];
+      const states = ['done', 'done', 'active', 'pending', 'pending'];
+      const badges = document.querySelectorAll('.angle-badge');
+      const instructionPill = document.getElementById('instruction-pill');
+      const angleCounter = document.getElementById('angle-counter');
+      const form = document.getElementById('enroll-form');
+      const saveBtn = document.getElementById('save-profile-btn');
+
+      function renderAngles() {
+        let doneCount = 0;
+        let activeIdx = -1;
+
+        states.forEach(function (st, idx) {
+          const seg = document.getElementById('ring-seg-' + idx);
+          const badge = badges[idx];
+          const icon = badge.querySelector('.material-symbols-outlined');
+
+          if (st === 'done') {
+            doneCount++;
+            seg.setAttribute('stroke', '#15803D');
+            seg.classList.remove('segment-active');
+            badge.className = 'angle-badge inline-flex items-center justify-center gap-gutter-xs rounded-full bg-success-container text-on-success-container py-gutter-xs px-gutter-xs font-label text-label-md transition-colors duration-state-change ease-state-change';
+            icon.textContent = 'check_circle';
+            icon.style.fontVariationSettings = "'FILL' 1";
+          } else if (st === 'active') {
+            activeIdx = idx;
+            seg.setAttribute('stroke', '#2563EB');
+            seg.classList.add('segment-active');
+            badge.className = 'angle-badge inline-flex items-center justify-center gap-gutter-xs rounded-full bg-light-primary text-light-on-primary py-gutter-xs px-gutter-xs font-label text-label-md shadow-sm transition-colors duration-state-change ease-state-change';
+            icon.textContent = 'radio_button_checked';
+            icon.style.fontVariationSettings = "'FILL' 0";
+          } else {
+            seg.setAttribute('stroke', '#CBD5E1');
+            seg.classList.remove('segment-active');
+            badge.className = 'angle-badge inline-flex items-center justify-center gap-gutter-xs rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant py-gutter-xs px-gutter-xs font-label text-label-md transition-colors duration-state-change ease-state-change';
+            icon.textContent = 'radio_button_unchecked';
+            icon.style.fontVariationSettings = "'FILL' 0";
+          }
+        });
+
+        angleCounter.textContent = doneCount + ' / 5 Done';
+        if (doneCount === 5) {
+          instructionPill.textContent = '3D face capture complete';
+        } else if (activeIdx !== -1) {
+          instructionPill.textContent = instructions[activeIdx];
+        }
+      }
+
+      badges.forEach(function (badge) {
+        badge.addEventListener('click', function () {
+          const idx = Number(badge.getAttribute('data-angle-idx'));
+          if (states[idx] === 'active') {
+            states[idx] = 'done';
+            const nextPending = states.indexOf('pending');
+            if (nextPending !== -1) states[nextPending] = 'active';
+          } else if (states[idx] === 'pending') {
+            const prevActive = states.indexOf('active');
+            if (prevActive !== -1) states[prevActive] = 'pending';
+            states[idx] = 'active';
+          } else {
+            states[idx] = 'active';
+          }
+          renderAngles();
+        });
+      });
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const label = saveBtn.querySelector('[data-design-text-token]');
+        label.textContent = 'Profile Saved';
+        saveBtn.classList.remove('bg-light-primary', 'text-light-on-primary');
+        saveBtn.classList.add('bg-success', 'text-on-success');
+      });
+    })();
+  </script>
+
+
+</body></html>

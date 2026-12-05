@@ -1,0 +1,6 @@
+{
+  "name": "Oakridge Academy Attendance",
+  "description": "School gate facial recognition attendance kiosk, 3D face enrollment, teacher class attendance roster, and school admin dashboard.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
