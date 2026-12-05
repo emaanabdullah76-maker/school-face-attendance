@@ -284,5 +284,5 @@ export function downloadDailyAttendancePdf(
   }
 
   const dateSlug = reportDate.toISOString().slice(0, 10);
-  doc.save(`andesha-school-attendance-${dateSlug}.pdf`);
+  doc.save(`emaan-high-school-attendance-${dateSlug}.pdf`);
 }

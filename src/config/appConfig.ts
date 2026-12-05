@@ -6,7 +6,7 @@
 const env = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
 
 export const APP_CONFIG = {
-  schoolName: 'Andesha School',
+  schoolName: 'EMAAN High School',
   gateName: 'North Gate',
   adminPassword: env.VITE_ADMIN_PASSWORD?.trim() || 'oakridge-admin',
   adminPin: env.VITE_ADMIN_PIN?.trim() || '2026',

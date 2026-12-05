@@ -143,7 +143,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
           <OakridgeShieldLogo />
           <div className="flex flex-col min-w-0">
             <h1 className="font-title text-xl font-bold text-slate-900 leading-tight truncate">
-              Andesha Admin
+              EMAAN High School Admin
             </h1>
             <span className="font-label text-xs text-slate-500">
               Daily Attendance &amp; Grade Management

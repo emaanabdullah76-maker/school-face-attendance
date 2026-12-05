@@ -491,7 +491,7 @@ export async function fetchStudentsWithTodayAttendance(): Promise<{
           id: log.id,
           studentId: log.student_id,
           studentName: stu?.name || 'Student',
-          gradeHomeroom: stu ? stu.rawGradeLabel || `${stu.grade} · ${stu.homeroom}` : 'Andesha School',
+          gradeHomeroom: stu ? stu.rawGradeLabel || `${stu.grade} · ${stu.homeroom}` : 'EMAAN High School',
           avatarUrl: stu?.avatarUrl || '',
           cameraFeedUrl: '',
           mode: isMorning ? 'morning' : 'afternoon',
