@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { APP_CONFIG } from '../config/appConfig';
 import { useAttendance } from '../context/AttendanceContext';
 import { unlockAudioEngine } from '../lib/audioFeedback';
+import { extractErrorMessage } from '../lib/authClient';
 import { LoginAsMode } from '../types/attendance';
 import { OakridgeShieldLogo } from './OakridgeShieldLogo';
 
@@ -88,7 +89,7 @@ export const AppAuthGate: React.FC = () => {
         pin: pin.trim(),
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create Admin account.');
+      setError(extractErrorMessage(err, 'Could not create Admin account.'));
     } finally {
       setSubmitting(false);
     }
@@ -112,9 +113,10 @@ export const AppAuthGate: React.FC = () => {
       await signInWithPasswordPin(password, pin.trim(), activeLoginMode);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : `Incorrect ${activeLoginMode === 'member' ? 'Member' : 'Admin'} password or 4-digit PIN.`,
+        extractErrorMessage(
+          err,
+          `Incorrect ${activeLoginMode === 'member' ? 'Member' : 'Admin'} password or 4-digit PIN.`,
+        ),
       );
     } finally {
       setSubmitting(false);

@@ -6,12 +6,92 @@ import {
   StaffAccountSummary,
 } from '../types/attendance';
 
-async function parseJsonResponse<T>(res: Response): Promise<T> {
-  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) {
-    throw new Error(data.error || `Request failed (${res.status})`);
+export function extractErrorMessage(
+  err: unknown,
+  fallback = 'An unexpected error occurred.',
+): string {
+  if (typeof err === 'string') {
+    const trimmed = err.trim();
+    return trimmed && trimmed !== '[object Object]' ? trimmed : fallback;
   }
-  return data;
+
+  if (err instanceof Error) {
+    const msg = err.message?.trim();
+    return msg && msg !== '[object Object]' ? msg : fallback;
+  }
+
+  if (typeof err === 'object' && err !== null) {
+    const obj = err as Record<string, unknown>;
+    if (obj.error !== undefined) {
+      const nested = extractErrorMessage(obj.error, '');
+      if (nested) {
+        if (
+          typeof obj.error === 'object' &&
+          obj.error !== null &&
+          typeof (obj.error as Record<string, unknown>).code === 'string'
+        ) {
+          const code = String((obj.error as Record<string, unknown>).code);
+          return nested.includes(code) ? nested : `${nested} (${code})`;
+        }
+        return nested;
+      }
+    }
+    if (typeof obj.message === 'string' && obj.message.trim() && obj.message !== '[object Object]') {
+      return obj.message.trim();
+    }
+    if (typeof obj.msg === 'string' && obj.msg.trim()) {
+      return obj.msg.trim();
+    }
+    if (typeof obj.details === 'string' && obj.details.trim()) {
+      return obj.details.trim();
+    }
+    try {
+      const serialized = JSON.stringify(obj);
+      if (serialized && serialized !== '{}' && serialized !== '[object Object]') {
+        return serialized.length > 220 ? `${serialized.slice(0, 217)}...` : serialized;
+      }
+    } catch {
+      return fallback;
+    }
+  }
+
+  return fallback;
+}
+
+async function parseJsonResponse<T>(res: Response): Promise<T> {
+  const rawText = await res.text().catch(() => '');
+  let parsed: unknown = null;
+
+  if (rawText.trim().length > 0) {
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      const looksLikeHtml =
+        rawText.trimStart().startsWith('<') ||
+        (res.headers.get('content-type') || '').toLowerCase().includes('text/html');
+      if (looksLikeHtml) {
+        throw new Error(
+          `Auth API returned an HTML page instead of JSON (HTTP ${res.status}). Check that Vercel /api routes are deployed.`,
+        );
+      }
+      if (!res.ok) {
+        const snippet = rawText.trim().slice(0, 140);
+        throw new Error(snippet || `Request failed (HTTP ${res.status}).`);
+      }
+      throw new Error(`Unexpected non-JSON response from auth server (HTTP ${res.status}).`);
+    }
+  }
+
+  if (!res.ok) {
+    const message = extractErrorMessage(parsed, `Request failed (HTTP ${res.status}).`);
+    throw new Error(message);
+  }
+
+  if (parsed === null || typeof parsed !== 'object') {
+    throw new Error(`Empty response from auth server (HTTP ${res.status}).`);
+  }
+
+  return parsed as T;
 }
 
 export interface AuthStatusResponse {

@@ -5,6 +5,7 @@ import {
   createStaffAccount,
   declineAdminRequest,
   deleteStaffAccount,
+  extractErrorMessage,
   fetchAdminRequests,
   fetchStaffAccounts,
   regenerateStaffCredentials,
@@ -52,7 +53,7 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ open, onClos
       setAdminRequests(requestsList);
       void refreshPendingAdminRequests();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load access accounts.');
+      setError(extractErrorMessage(err, 'Unable to load access accounts.'));
     } finally {
       setLoading(false);
     }
@@ -110,7 +111,7 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ open, onClos
       setCustomPin('');
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to generate credentials.');
+      setError(extractErrorMessage(err, 'Unable to generate credentials.'));
     } finally {
       setSubmitting(false);
     }
@@ -124,7 +125,7 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ open, onClos
       await approveAdminRequest(authToken, requestId);
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to approve Admin request.');
+      setError(extractErrorMessage(err, 'Unable to approve Admin request.'));
     } finally {
       setHandlingRequestId(null);
     }
@@ -138,7 +139,7 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ open, onClos
       await declineAdminRequest(authToken, requestId);
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to decline Admin request.');
+      setError(extractErrorMessage(err, 'Unable to decline Admin request.'));
     } finally {
       setHandlingRequestId(null);
     }
@@ -152,7 +153,7 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ open, onClos
       setLatestIssued(issued);
       setCopiedIssued(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to regenerate credentials.');
+      setError(extractErrorMessage(err, 'Unable to regenerate credentials.'));
     }
   };
 

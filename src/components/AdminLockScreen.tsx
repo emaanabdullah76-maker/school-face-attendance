@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAttendance } from '../context/AttendanceContext';
 import { unlockAudioEngine } from '../lib/audioFeedback';
+import { extractErrorMessage } from '../lib/authClient';
 
 interface AdminLockScreenProps {
   title?: string;
@@ -38,7 +39,7 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
         setError('Those credentials belong to a Member account. Admin credentials are required here.');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Incorrect Admin password or 4-digit PIN.');
+      setError(extractErrorMessage(err, 'Incorrect Admin password or 4-digit PIN.'));
     } finally {
       setSubmitting(false);
     }
