@@ -1,14 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import { APP_CONFIG } from '../config/appConfig';
 import { useAttendance } from '../context/AttendanceContext';
+import { unlockAudioEngine } from '../lib/audioFeedback';
 import { LoginAsMode } from '../types/attendance';
 import { OakridgeShieldLogo } from './OakridgeShieldLogo';
 
 type FirstLoadTab = 'member' | 'create_admin';
 
 export const AppAuthGate: React.FC = () => {
-  const { authChecking, hasAdminAccount, registerFirstAdmin, signInWithPasswordPin } =
-    useAttendance();
+  const {
+    authChecking,
+    hasAdminAccount,
+    authSetupSql,
+    authSetupError,
+    refreshAuthStatus,
+    registerFirstAdmin,
+    signInWithPasswordPin,
+  } = useAttendance();
+  const [copiedSql, setCopiedSql] = useState(false);
+  const [retryingSql, setRetryingSql] = useState(false);
 
   const isFirstSetup = hasAdminAccount === false;
 
@@ -51,6 +61,7 @@ export const AppAuthGate: React.FC = () => {
 
   const handleSetupAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
+    unlockAudioEngine();
     if (name.trim().length < 2) {
       setError('Enter your Admin name (at least 2 characters).');
       return;
@@ -85,6 +96,7 @@ export const AppAuthGate: React.FC = () => {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    unlockAudioEngine();
     if (!password) {
       setError('Enter your password.');
       return;
@@ -118,6 +130,76 @@ export const AppAuthGate: React.FC = () => {
           <div className="h-3.5 w-56 rounded-md bg-slate-100" />
           <div className="w-full h-11 rounded-xl bg-slate-100 mt-2" />
           <div className="w-full h-11 rounded-xl bg-indigo-100/80" />
+        </div>
+      </div>
+    );
+  }
+
+  if (authSetupSql) {
+    return (
+      <div className="min-h-screen bg-slate-50 text-slate-900 font-body antialiased flex items-center justify-center px-4 py-8">
+        <div className="w-full max-w-lg rounded-3xl bg-white border border-amber-200 shadow-xl p-6 flex flex-col gap-4">
+          <div className="flex items-center gap-3">
+            <OakridgeShieldLogo size="sm" />
+            <div>
+              <h1 className="font-title text-lg font-bold text-slate-950">
+                Supabase Account Tables Required
+              </h1>
+              <p className="font-body text-xs text-slate-600">
+                Run this SQL once in your Supabase SQL Editor to store Admin &amp; Member accounts persistently.
+              </p>
+            </div>
+          </div>
+
+          {authSetupError && (
+            <div
+              role="alert"
+              className="rounded-xl bg-amber-50 border border-amber-200 text-amber-900 px-3.5 py-2.5 font-mono text-[11px] break-words"
+            >
+              Supabase error: {authSetupError}
+            </div>
+          )}
+
+          <pre className="rounded-xl bg-slate-900 text-slate-100 p-3 font-mono text-[11px] leading-relaxed overflow-x-auto max-h-60 select-all">
+            {authSetupSql}
+          </pre>
+
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(authSetupSql);
+                  setCopiedSql(true);
+                  window.setTimeout(() => setCopiedSql(false), 2000);
+                } catch {
+                  setCopiedSql(false);
+                }
+              }}
+              className="inline-flex items-center justify-center gap-1 rounded-md bg-white border border-slate-200 text-slate-800 px-3 h-8 font-label text-xs font-semibold shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-slate-50 active:scale-[0.97] transition-all"
+            >
+              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                {copiedSql ? 'check' : 'content_copy'}
+              </span>
+              <span>{copiedSql ? 'SQL Copied' : 'Copy SQL'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={retryingSql}
+              onClick={async () => {
+                setRetryingSql(true);
+                await refreshAuthStatus();
+                setRetryingSql(false);
+              }}
+              className="inline-flex items-center justify-center gap-1 rounded-md border border-indigo-700/80 bg-indigo-600 text-white px-3 h-8 font-label text-xs font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(15,23,42,0.12)] hover:bg-indigo-700 active:scale-[0.97] transition-all disabled:opacity-60"
+            >
+              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                refresh
+              </span>
+              <span>{retryingSql ? 'Checking...' : 'Retry Connection'}</span>
+            </button>
+          </div>
         </div>
       </div>
     );

@@ -14,13 +14,20 @@ async function parseJsonResponse<T>(res: Response): Promise<T> {
   return data;
 }
 
-export async function fetchAuthStatus(): Promise<{ hasAdmin: boolean }> {
+export interface AuthStatusResponse {
+  hasAdmin: boolean;
+  setupRequired?: boolean;
+  sql?: string;
+  error?: string;
+}
+
+export async function fetchAuthStatus(): Promise<AuthStatusResponse> {
   const res = await fetch('/api/auth/status', {
     method: 'GET',
     cache: 'no-store',
     headers: { Accept: 'application/json' },
   });
-  return parseJsonResponse<{ hasAdmin: boolean }>(res);
+  return parseJsonResponse<AuthStatusResponse>(res);
 }
 
 export async function setupFirstAdmin(params: {

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAttendance } from '../context/AttendanceContext';
+import { unlockAudioEngine } from '../lib/audioFeedback';
 
 interface AdminLockScreenProps {
   title?: string;
@@ -19,6 +20,7 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    unlockAudioEngine();
     if (!password.trim()) {
       setError('Enter the Admin password.');
       return;

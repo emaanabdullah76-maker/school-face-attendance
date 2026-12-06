@@ -38,6 +38,7 @@ export interface MatchFaceResult {
   matched: boolean;
   cooldownSkipped?: boolean;
   alreadyScanned?: boolean;
+  entryRequired?: boolean;
   existingTime?: string;
   studentId?: string;
   confidence?: number;
@@ -569,6 +570,10 @@ export async function testSupabaseConnection(): Promise<{
   }
 }
 
+function normalizePersonName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
 /**
  * Upsert student into Supabase `students` table and insert all 5 1024-D embeddings into `face_embeddings`.
  */
@@ -579,7 +584,7 @@ export async function enrollStudentWithEmbeddings(
     LEGACY_GRADE_SECTION_MAP[payload.gradeSectionValue] ??
     (payload.gradeSectionValue.trim() || 'Grade 10 · Section A');
   const meta = parseGradeMetadata(dbGrade);
-  const trimmedName = payload.name.trim();
+  const trimmedName = payload.name.trim().replace(/\s+/g, ' ');
   const trimmedCode = payload.studentCode.trim();
 
   if (!trimmedName || !trimmedCode) {
@@ -588,6 +593,27 @@ export async function enrollStudentWithEmbeddings(
 
   if (payload.embeddings.length < 5) {
     throw new Error('All 5 3D face angle embeddings must be captured before saving.');
+  }
+
+  const { data: existingStudents } = await supabase
+    .from('students')
+    .select('id, full_name, student_code');
+
+  const normalizedIncomingName = normalizePersonName(trimmedName);
+  const duplicateByName = ((existingStudents || []) as Array<{
+    id: string;
+    full_name: string;
+    student_code: string;
+  }>).find(
+    (row) =>
+      normalizePersonName(row.full_name) === normalizedIncomingName &&
+      row.student_code.trim().toLowerCase() !== trimmedCode.toLowerCase(),
+  );
+
+  if (duplicateByName) {
+    throw new Error(
+      `A student named "${duplicateByName.full_name}" is already registered (ID: ${duplicateByName.student_code}). The same name cannot be registered twice.`,
+    );
   }
 
   let studentRow: RawSupabaseStudent | null = null;
@@ -875,62 +901,134 @@ export function findBestLocalMatch(
   };
 }
 
+const studentAttendanceWriteLocks = new Map<string, Promise<unknown>>();
+
+async function withStudentAttendanceLock<T>(studentId: string, fn: () => Promise<T>): Promise<T> {
+  const previous = studentAttendanceWriteLocks.get(studentId) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  studentAttendanceWriteLocks.set(studentId, current);
+  try {
+    await previous;
+    return await fn();
+  } finally {
+    release();
+    if (studentAttendanceWriteLocks.get(studentId) === current) {
+      studentAttendanceWriteLocks.delete(studentId);
+    }
+  }
+}
+
 /**
- * Always query Supabase `attendance_logs` for today's `gate_in` / `gate_out` BEFORE inserting,
- * preventing duplicate daily scans across multiple phones/kiosks.
+ * Always query Supabase `attendance_logs` for today's logs BEFORE and AFTER inserting:
+ * 1) Blocks `gate_out` (Afternoon Exit) if `gate_in` (Morning Entry) has not happened today.
+ * 2) Allows ONLY ONE `gate_in` and ONLY ONE `gate_out` per student per day (even across concurrent devices).
  */
 export async function insertGateAttendanceLogBackground(params: {
   studentId: string;
   scanType: 'gate_in' | 'gate_out';
   confidence: number;
-}): Promise<{ inserted: boolean; timeStr: string; existingTime?: string }> {
+}): Promise<{
+  inserted: boolean;
+  timeStr: string;
+  existingTime?: string;
+  entryRequired?: boolean;
+}> {
   const { studentId, scanType, confidence } = params;
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
 
-  const { data: existingLogs, error: checkError } = await supabase
-    .from('attendance_logs')
-    .select('id, scanned_at')
-    .eq('student_id', studentId)
-    .eq('scan_type', scanType)
-    .gte('scanned_at', startOfToday.toISOString())
-    .order('scanned_at', { ascending: true })
-    .limit(1);
+  return withStudentAttendanceLock(studentId, async () => {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const todayIso = startOfToday.toISOString();
 
-  if (checkError) {
-    throw new Error(`Failed to verify daily attendance log: ${checkError.message}`);
-  }
+    const { data: todayLogs, error: checkError } = await supabase
+      .from('attendance_logs')
+      .select('id, scan_type, scanned_at')
+      .eq('student_id', studentId)
+      .gte('scanned_at', todayIso)
+      .order('scanned_at', { ascending: true });
 
-  if (Array.isArray(existingLogs) && existingLogs.length > 0) {
-    const existingTs = (existingLogs[0] as { scanned_at?: string }).scanned_at;
-    const existingTime = formatShortTime(existingTs ? new Date(existingTs) : new Date());
+    if (checkError) {
+      throw new Error(`Failed to verify daily attendance log: ${checkError.message}`);
+    }
+
+    const rows = (todayLogs || []) as Array<{
+      id: string;
+      scan_type: string;
+      scanned_at?: string;
+    }>;
+
+    // 1. Entry MUST happen before Exit on the same day
+    const hasEntryToday = rows.some((r) => r.scan_type === 'gate_in');
+    if (scanType === 'gate_out' && !hasEntryToday) {
+      return {
+        inserted: false,
+        entryRequired: true,
+        timeStr: '',
+      };
+    }
+
+    // 2. Only ONE entry and ONE exit allowed per person per day
+    const existingSameType = rows.find((r) => r.scan_type === scanType);
+    if (existingSameType) {
+      const existingTs = existingSameType.scanned_at;
+      const existingTime = formatShortTime(existingTs ? new Date(existingTs) : new Date());
+      return {
+        inserted: false,
+        timeStr: existingTime,
+        existingTime,
+      };
+    }
+
+    const now = new Date();
+    const { data: insertedRow, error: insertError } = await supabase
+      .from('attendance_logs')
+      .insert({
+        student_id: studentId,
+        scan_type: scanType,
+        confidence: Number(confidence.toFixed(4)),
+      })
+      .select('id, scanned_at')
+      .single();
+
+    if (insertError) {
+      throw new Error(`Failed to log gate attendance: ${insertError.message}`);
+    }
+
+    const insertedId = (insertedRow as { id?: string } | null)?.id;
+    const ts = (insertedRow as { scanned_at?: string } | null)?.scanned_at;
+
+    // 3. Cross-device race guard: if another kiosk inserted the same scan_type at the exact same moment, delete ours and keep the earlier one
+    if (insertedId) {
+      const { data: verifyRows } = await supabase
+        .from('attendance_logs')
+        .select('id, scanned_at')
+        .eq('student_id', studentId)
+        .eq('scan_type', scanType)
+        .gte('scanned_at', todayIso)
+        .order('scanned_at', { ascending: true })
+        .order('id', { ascending: true });
+
+      const matchesToday = (verifyRows || []) as Array<{ id: string; scanned_at?: string }>;
+      if (matchesToday.length > 1 && matchesToday[0].id !== insertedId) {
+        await supabase.from('attendance_logs').delete().eq('id', insertedId);
+        const firstTs = matchesToday[0].scanned_at;
+        const existingTime = formatShortTime(firstTs ? new Date(firstTs) : now);
+        return {
+          inserted: false,
+          timeStr: existingTime,
+          existingTime,
+        };
+      }
+    }
+
     return {
-      inserted: false,
-      timeStr: existingTime,
-      existingTime,
+      inserted: true,
+      timeStr: formatShortTime(ts ? new Date(ts) : now),
     };
-  }
-
-  const now = new Date();
-  const { data: insertedRow, error: insertError } = await supabase
-    .from('attendance_logs')
-    .insert({
-      student_id: studentId,
-      scan_type: scanType,
-      confidence: Number(confidence.toFixed(4)),
-    })
-    .select('scanned_at')
-    .single();
-
-  if (insertError) {
-    throw new Error(`Failed to log gate attendance: ${insertError.message}`);
-  }
-
-  const ts = (insertedRow as { scanned_at?: string } | null)?.scanned_at;
-  return {
-    inserted: true,
-    timeStr: formatShortTime(ts ? new Date(ts) : now),
-  };
+  });
 }
 
 /**
@@ -1015,29 +1113,40 @@ export async function matchFaceAndRecordAttendance(params: {
   const resolvedGrade = studentGradeRaw || `${meta.grade} · ${meta.homeroom}`;
   const isMorning = mode === 'morning';
 
-  // Enforce once-per-day Morning Entry and once-per-day Afternoon Exit
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
+  const dbResult = await insertGateAttendanceLogBackground({
+    studentId: matchedStudentId,
+    scanType,
+    confidence,
+  });
 
-  const { data: existingLogs, error: checkError } = await supabase
-    .from('attendance_logs')
-    .select('id, scanned_at')
-    .eq('student_id', matchedStudentId)
-    .eq('scan_type', scanType)
-    .gte('scanned_at', startOfToday.toISOString())
-    .order('scanned_at', { ascending: true })
-    .limit(1);
+  lastScannedByStudent.set(cooldownKey, now);
 
-  if (checkError) {
-    throw new Error(`Failed to verify daily attendance log: ${checkError.message}`);
+  if (dbResult.entryRequired) {
+    const blockedEvent: GateScanEvent = {
+      id: `blocked-${now}`,
+      studentId: matchedStudentId,
+      studentName: resolvedName,
+      gradeHomeroom: resolvedGrade,
+      avatarUrl: matchedStudent?.avatarUrl || '',
+      cameraFeedUrl: '',
+      mode,
+      timestamp: formatShortTime(new Date(now)),
+      statusLabel: 'Entry Required First — No Morning Scan',
+      isBlocked: true,
+    };
+
+    return {
+      matched: true,
+      cooldownSkipped: false,
+      entryRequired: true,
+      studentId: matchedStudentId,
+      confidence,
+      scanEvent: blockedEvent,
+    };
   }
 
-  if (Array.isArray(existingLogs) && existingLogs.length > 0) {
-    const existingTs = (existingLogs[0] as { scanned_at?: string }).scanned_at;
-    const existingTime = formatShortTime(existingTs ? new Date(existingTs) : new Date(now));
-
-    lastScannedByStudent.set(cooldownKey, now);
-
+  if (!dbResult.inserted) {
+    const existingTime = dbResult.existingTime || dbResult.timeStr;
     const duplicateEvent: GateScanEvent = {
       id: `dup-${now}`,
       studentId: matchedStudentId,
@@ -1064,19 +1173,7 @@ export async function matchFaceAndRecordAttendance(params: {
     };
   }
 
-  const { error: insertError } = await supabase.from('attendance_logs').insert({
-    student_id: matchedStudentId,
-    scan_type: scanType,
-    confidence,
-  });
-
-  if (insertError) {
-    throw new Error(`Failed to log gate attendance: ${insertError.message}`);
-  }
-
-  lastScannedByStudent.set(cooldownKey, now);
-
-  const timeStr = formatShortTime(new Date(now));
+  const timeStr = dbResult.timeStr;
 
   const scanEvent: GateScanEvent = {
     id: `scan-${now}`,
@@ -1153,30 +1250,7 @@ export async function updateStudentStatusInSupabase(params: {
   }
 
   if (status === 'no_morning') {
-    await supabase
-      .from('attendance_logs')
-      .delete()
-      .eq('student_id', studentId)
-      .eq('scan_type', 'gate_in')
-      .gte('scanned_at', todayIso);
-
-    const { data: existingOut } = await supabase
-      .from('attendance_logs')
-      .select('id')
-      .eq('student_id', studentId)
-      .eq('scan_type', 'gate_out')
-      .gte('scanned_at', todayIso)
-      .limit(1);
-
-    if (!existingOut || existingOut.length === 0) {
-      const { error } = await supabase.from('attendance_logs').insert({
-        student_id: studentId,
-        scan_type: 'gate_out',
-        confidence: 1.0,
-      });
-      if (error) throw new Error(`Failed to update afternoon status: ${error.message}`);
-    }
-    return;
+    throw new Error('Exit cannot be recorded without a Morning Entry first.');
   }
 
   // 'present': ensure both gate_in and gate_out exist today
@@ -1246,12 +1320,28 @@ export async function createStudentProfileInSupabase(params: {
   studentCode: string;
   gradeSectionValue: string;
 }): Promise<StudentRecord> {
-  const fullName = params.name.trim();
+  const fullName = params.name.trim().replace(/\s+/g, ' ');
   const code = params.studentCode.trim();
   const dbGrade = params.gradeSectionValue.trim() || 'Grade 10 · Section A';
 
   if (!fullName || !code) {
     throw new Error('Student full name and student ID are required.');
+  }
+
+  const { data: existingRows, error: checkErr } = await supabase
+    .from('students')
+    .select('id, full_name, student_code');
+
+  if (!checkErr && Array.isArray(existingRows)) {
+    const normalizedTarget = normalizePersonName(fullName);
+    const nameMatch = (existingRows as Array<{ id: string; full_name: string; student_code: string }>).find(
+      (r) => normalizePersonName(r.full_name) === normalizedTarget,
+    );
+    if (nameMatch) {
+      throw new Error(
+        `A student named "${nameMatch.full_name}" is already registered. The same name cannot be registered twice.`,
+      );
+    }
   }
 
   const { data, error } = await supabase
@@ -1299,12 +1389,28 @@ export async function updateStudentProfileInSupabase(params: {
   studentCode: string;
   gradeSectionValue: string;
 }): Promise<void> {
-  const fullName = params.name.trim();
+  const fullName = params.name.trim().replace(/\s+/g, ' ');
   const code = params.studentCode.trim();
   const dbGrade = params.gradeSectionValue.trim() || 'Grade 10 · Section A';
 
   if (!fullName || !code) {
     throw new Error('Student full name and student ID are required.');
+  }
+
+  const { data: existingRows, error: checkErr } = await supabase
+    .from('students')
+    .select('id, full_name');
+
+  if (!checkErr && Array.isArray(existingRows)) {
+    const normalizedTarget = normalizePersonName(fullName);
+    const nameMatch = (existingRows as Array<{ id: string; full_name: string }>).find(
+      (r) => r.id !== params.studentId && normalizePersonName(r.full_name) === normalizedTarget,
+    );
+    if (nameMatch) {
+      throw new Error(
+        `Another student named "${nameMatch.full_name}" is already registered. The same name cannot be registered twice.`,
+      );
+    }
   }
 
   const { error } = await supabase

@@ -91,6 +91,7 @@ export interface GateScanEvent {
   timestamp: string;
   statusLabel: string;
   isDuplicate?: boolean;
+  isBlocked?: boolean;
 }
 
 export interface ClassCohort {

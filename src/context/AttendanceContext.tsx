@@ -64,6 +64,9 @@ interface AttendanceContextValue {
   // Authentication & Role-Based Permissions (in-memory Bearer token)
   authChecking: boolean;
   hasAdminAccount: boolean | null;
+  authSetupSql: string | null;
+  authSetupError: string | null;
+  refreshAuthStatus: () => Promise<void>;
   authUser: AuthUser | null;
   authToken: string | null;
   isAdmin: boolean;
@@ -144,6 +147,8 @@ const AttendanceContext = createContext<AttendanceContextValue | null>(null);
 export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [authChecking, setAuthChecking] = useState<boolean>(true);
   const [hasAdminAccount, setHasAdminAccount] = useState<boolean | null>(null);
+  const [authSetupSql, setAuthSetupSql] = useState<string | null>(null);
+  const [authSetupError, setAuthSetupError] = useState<string | null>(null);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(null);
 
@@ -189,7 +194,8 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const lastScannedByStudentRef = useRef<Map<string, number>>(new Map());
   // In-flight guard so rapid 300ms frames never spawn concurrent Supabase checks for the same student
   const inFlightScanKeysRef = useRef<Set<string>>(new Set());
-  // Synchronous daily scan cache: student_id -> { gate_in?: string; gate_out?: string }
+  // Synchronous daily scan cache keyed by local date (YYYY-MM-DD): resets automatically at midnight
+  const lastDateKeyRef = useRef<string>(new Date().toLocaleDateString('en-CA'));
   const todayScanCacheRef = useRef<Map<string, { gate_in?: string; gate_out?: string }>>(new Map());
 
   const isAdmin = authUser?.role === 'admin';
@@ -217,29 +223,23 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     void refreshPendingAdminRequests();
   }, [authToken, isPrimaryAdmin, refreshPendingAdminRequests]);
 
-  // Check whether the first Admin account has already been created on the server
-  useEffect(() => {
-    let mounted = true;
-    fetchAuthStatus()
-      .then((res) => {
-        if (mounted) {
-          setHasAdminAccount(res.hasAdmin);
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setHasAdminAccount(true);
-        }
-      })
-      .finally(() => {
-        if (mounted) {
-          setAuthChecking(false);
-        }
-      });
-    return () => {
-      mounted = false;
-    };
+  const refreshAuthStatus = useCallback(async () => {
+    try {
+      const res = await fetchAuthStatus();
+      setHasAdminAccount(res.hasAdmin);
+      setAuthSetupSql(res.setupRequired && res.sql ? res.sql : null);
+      setAuthSetupError(res.setupRequired && res.error ? res.error : null);
+    } catch {
+      setHasAdminAccount((prev) => prev ?? true);
+    } finally {
+      setAuthChecking(false);
+    }
   }, []);
+
+  // Check whether the first Admin account has already been created in Supabase
+  useEffect(() => {
+    void refreshAuthStatus();
+  }, [refreshAuthStatus]);
 
   // Preload & warm up @vladmandic/human models immediately on app startup
   useEffect(() => {
@@ -313,7 +313,8 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setPendingAdminRequestCount(0);
     setActiveScreenState('kiosk');
     setEnrollmentPrefill(null);
-  }, []);
+    void refreshAuthStatus();
+  }, [refreshAuthStatus]);
 
   const toggleMute = useCallback(() => {
     unlockAudioEngine();
@@ -545,51 +546,33 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const confirmLocalFaceMatch = useCallback(
     async (candidate: LocalMatchCandidate): Promise<MatchFaceResult> => {
-      const now = Date.now();
+      const nowDate = new Date();
+      const now = nowDate.getTime();
+      const currentDateKey = nowDate.toLocaleDateString('en-CA');
+      if (lastDateKeyRef.current !== currentDateKey) {
+        lastDateKeyRef.current = currentDateKey;
+        todayScanCacheRef.current.clear();
+        lastScannedByStudentRef.current.clear();
+      }
+
       const isMorning = gateMode === 'morning';
       const scanType: 'gate_in' | 'gate_out' = isMorning ? 'gate_in' : 'gate_out';
       const cooldownKey = `${candidate.studentId}:${scanType}`;
       const lastScannedAt = lastScannedByStudentRef.current.get(cooldownKey) ?? 0;
       const confidence = Number(candidate.similarity.toFixed(4));
 
+      const localDaily = todayScanCacheRef.current.get(candidate.studentId);
+      const localExistingTime = isMorning ? localDaily?.gate_in : localDaily?.gate_out;
+
       if (now - lastScannedAt < 10000 || inFlightScanKeysRef.current.has(cooldownKey)) {
         return {
           matched: true,
           cooldownSkipped: true,
-          studentId: candidate.studentId,
-          confidence,
-        };
-      }
-
-      const localDaily = todayScanCacheRef.current.get(candidate.studentId);
-      const localExistingTime = isMorning ? localDaily?.gate_in : localDaily?.gate_out;
-
-      if (localExistingTime) {
-        lastScannedByStudentRef.current.set(cooldownKey, now);
-        const duplicateEvent: GateScanEvent = {
-          id: `dup-${now}`,
-          studentId: candidate.studentId,
-          studentName: candidate.studentName,
-          gradeHomeroom: candidate.gradeHomeroom,
-          avatarUrl: candidate.avatarUrl,
-          cameraFeedUrl: '',
-          mode: gateMode,
-          timestamp: localExistingTime,
-          statusLabel: isMorning
-            ? `Already Checked In · ${localExistingTime}`
-            : `Already Checked Out · ${localExistingTime}`,
-          isDuplicate: true,
-        };
-        setLastScan(duplicateEvent);
-
-        return {
-          matched: true,
-          cooldownSkipped: false,
-          alreadyScanned: true,
+          alreadyScanned: Boolean(localExistingTime),
           existingTime: localExistingTime,
+          entryRequired: !isMorning && !localDaily?.gate_in,
           studentId: candidate.studentId,
           confidence,
-          scanEvent: duplicateEvent,
         };
       }
 
@@ -603,6 +586,31 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
         const confirmedAt = Date.now();
         lastScannedByStudentRef.current.set(cooldownKey, confirmedAt);
+
+        if (dbResult.entryRequired) {
+          const blockedEvent: GateScanEvent = {
+            id: `blocked-${confirmedAt}`,
+            studentId: candidate.studentId,
+            studentName: candidate.studentName,
+            gradeHomeroom: candidate.gradeHomeroom,
+            avatarUrl: candidate.avatarUrl,
+            cameraFeedUrl: '',
+            mode: gateMode,
+            timestamp: formatShortTime(new Date(confirmedAt)),
+            statusLabel: 'Entry Required First — No Morning Scan',
+            isBlocked: true,
+          };
+          setLastScan(blockedEvent);
+
+          return {
+            matched: true,
+            cooldownSkipped: false,
+            entryRequired: true,
+            studentId: candidate.studentId,
+            confidence,
+            scanEvent: blockedEvent,
+          };
+        }
 
         if (!dbResult.inserted) {
           const originalTime = dbResult.existingTime || dbResult.timeStr;
@@ -706,7 +714,7 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       if (result.matched && !result.cooldownSkipped && result.scanEvent) {
         setLastScan(result.scanEvent);
-        if (!result.alreadyScanned) {
+        if (!result.alreadyScanned && !result.entryRequired) {
           setRecentScans((prev) => [result.scanEvent!, ...prev.slice(0, 9)]);
           refreshData().catch(() => {});
         }
@@ -754,6 +762,9 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       value={{
         authChecking,
         hasAdminAccount,
+        authSetupSql,
+        authSetupError,
+        refreshAuthStatus,
         authUser,
         authToken,
         isAdmin,

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { StudentAvatar } from '../components/StudentAvatar';
 import { SupabasePermissionBanner } from '../components/SupabasePermissionBanner';
 import { useAttendance } from '../context/AttendanceContext';
@@ -29,6 +29,12 @@ export const TeacherClassScreen: React.FC = () => {
     return tabs;
   }, [classes]);
 
+  useEffect(() => {
+    if (classes.length > 0 && !classes.some((c) => c.classKey === selectedClass)) {
+      setSelectedClass(classes[0].classKey);
+    }
+  }, [classes, selectedClass]);
+
   const handleToggleStatus = async (studentId: string) => {
     setStatusError(null);
     try {
@@ -58,22 +64,17 @@ export const TeacherClassScreen: React.FC = () => {
   }, [students, selectedClass, absentOnly]);
 
   return (
-    <div className="w-full max-w-2xl mx-auto flex flex-col gap-4">
-      {/* Top Header */}
-      <header className="flex items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl px-4 py-4 shadow-sm">
+    <div className="w-full max-w-2xl mx-auto flex flex-col gap-3">
+      {/* Compact Header */}
+      <header className="flex items-center justify-between gap-2.5 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 shadow-sm">
         <div className="flex flex-col gap-0.5 min-w-0">
-          <h1 className="font-headline text-2xl font-bold text-slate-900 leading-tight truncate">
+          <h1 className="font-title text-base sm:text-lg font-bold text-slate-900 leading-tight truncate">
             Good morning, {authUser?.name || 'Teacher'}
           </h1>
-          <div className="flex items-center gap-2 flex-wrap">
-            <p className="font-body text-sm text-slate-600">{formattedDate}</p>
-            <span className="inline-flex items-center rounded-md bg-amber-100 text-amber-900 px-2 py-0.5 font-label text-[11px] font-semibold shrink-0">
-              Phase 2
-            </span>
-          </div>
+          <p className="font-body text-xs text-slate-500">{formattedDate}</p>
         </div>
-        <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-          <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+        <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
             school
           </span>
         </div>
@@ -84,20 +85,20 @@ export const TeacherClassScreen: React.FC = () => {
       {statusError && (
         <div
           role="alert"
-          className="rounded-xl bg-red-50 border border-red-200 text-red-800 px-4 py-3 font-body text-sm"
+          className="rounded-lg bg-red-50 border border-red-200 text-red-800 px-3 py-2 font-body text-xs"
         >
           {statusError}
         </div>
       )}
 
       {/* Horizontal Class Selector */}
-      <nav aria-label="Class selector" className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+      <nav aria-label="Class selector" className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         {isLoading && students.length === 0
           ? [0, 1, 2, 3].map((idx) => (
               <div
                 key={idx}
                 aria-hidden="true"
-                className="h-10 w-32 rounded-full bg-white border border-slate-200 shrink-0 animate-pulse"
+                className="h-7 w-24 rounded-md bg-white border border-slate-200 shrink-0 animate-pulse"
               />
             ))
           : classTabs.map((cohort) => {
@@ -108,7 +109,7 @@ export const TeacherClassScreen: React.FC = () => {
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => setSelectedClass(cohort.classKey)}
-                  className={`inline-flex items-center justify-center rounded-md px-3 h-7 font-label text-xs font-semibold tracking-tight transition-all duration-150 shrink-0 whitespace-nowrap active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                  className={`inline-flex items-center justify-center rounded-md px-2.5 h-7 font-label text-[11px] font-semibold tracking-tight transition-all duration-150 shrink-0 whitespace-nowrap active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
                     isSelected
                       ? 'bg-indigo-600 border border-indigo-700 text-white shadow-xs'
                       : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -120,26 +121,26 @@ export const TeacherClassScreen: React.FC = () => {
             })}
       </nav>
 
-      {/* Summary & Absent Only Filter Bar */}
+      {/* Compact Summary & Absent Only Filter Bar */}
       <section
         aria-label="Class attendance summary"
-        className="flex items-center justify-between gap-3 bg-white border border-slate-200/90 rounded-2xl px-4 py-3 shadow-sm min-h-[56px]"
+        className="flex items-center justify-between gap-2.5 bg-white border border-slate-200/90 rounded-xl px-3.5 py-2 shadow-sm min-h-[42px]"
       >
         {isLoading && students.length === 0 ? (
           <>
-            <div className="h-4 w-40 rounded-md bg-slate-200 animate-pulse" aria-hidden="true" />
-            <div className="h-7 w-28 rounded-full bg-indigo-100/80 animate-pulse" aria-hidden="true" />
+            <div className="h-3.5 w-36 rounded bg-slate-200 animate-pulse" aria-hidden="true" />
+            <div className="h-5 w-24 rounded bg-indigo-100/80 animate-pulse" aria-hidden="true" />
           </>
         ) : (
           <>
-            <span className="font-label text-sm font-semibold text-slate-900 tabular-nums">
+            <span className="font-label text-xs sm:text-sm font-semibold text-slate-900 tabular-nums">
               {summary.text}
             </span>
 
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               <label
                 htmlFor="absent-toggle"
-                className="font-label text-xs sm:text-sm font-medium text-slate-700 cursor-pointer select-none"
+                className="font-label text-[11px] sm:text-xs font-medium text-slate-700 cursor-pointer select-none"
               >
                 Absent Only
               </label>
@@ -150,13 +151,13 @@ export const TeacherClassScreen: React.FC = () => {
                 aria-checked={absentOnly}
                 aria-label="Show absent students only"
                 onClick={() => setAbsentOnly((prev) => !prev)}
-                className={`relative inline-flex h-[30px] w-[52px] items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
                   absentOnly ? 'bg-indigo-600' : 'bg-slate-300/90'
                 }`}
               >
                 <span
-                  className={`inline-block h-6 w-6 rounded-full bg-white shadow-[0_2px_4px_rgba(0,0,0,0.2)] transition-transform duration-200 ${
-                    absentOnly ? 'translate-x-[24px]' : 'translate-x-[3px]'
+                  className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                    absentOnly ? 'translate-x-[19px]' : 'translate-x-[3px]'
                   }`}
                 />
               </button>
@@ -165,69 +166,79 @@ export const TeacherClassScreen: React.FC = () => {
         )}
       </section>
 
-      {/* Class Roster Cards */}
-      <section aria-label="Class student roster" className="flex-1 flex flex-col gap-2.5">
+      {/* Compact Class Roster Cards */}
+      <section aria-label="Class student roster" className="flex-1 flex flex-col gap-1.5">
         {isLoading && students.length === 0 ? (
-          <div className="flex flex-col gap-2.5" aria-label="Loading class roster">
+          <div className="flex flex-col gap-1.5" aria-label="Loading class roster">
             {[0, 1, 2, 3].map((idx) => (
               <div
                 key={idx}
                 aria-hidden="true"
-                className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-pulse"
+                className="rounded-xl bg-white border border-slate-200 px-3 py-2.5 shadow-sm flex items-center justify-between gap-2.5 animate-pulse"
               >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-12 h-12 rounded-full bg-slate-200 shrink-0" />
-                  <div className="flex flex-col gap-2 flex-1 min-w-0">
-                    <div className="h-4 w-36 max-w-full rounded-md bg-slate-200" />
-                    <div className="h-3 w-44 max-w-full rounded-md bg-slate-100" />
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <div className="w-9 h-9 rounded-full bg-slate-200 shrink-0" />
+                  <div className="flex flex-col gap-1.5 flex-1 min-w-0">
+                    <div className="h-3.5 w-32 max-w-full rounded bg-slate-200" />
+                    <div className="h-2.5 w-40 max-w-full rounded bg-slate-100" />
                   </div>
                 </div>
-                <div className="h-10 w-24 rounded-xl bg-indigo-100/80 shrink-0" />
+                <div className="h-6 w-20 rounded-md bg-indigo-100/80 shrink-0" />
               </div>
             ))}
           </div>
         ) : classRoster.length === 0 ? (
-          <div className="rounded-2xl bg-white border border-slate-200 p-8 text-center flex flex-col items-center gap-2 shadow-sm">
-            <span className="material-symbols-outlined text-[30px] text-emerald-600" aria-hidden="true">
+          <div className="rounded-xl bg-white border border-slate-200 p-6 text-center flex flex-col items-center gap-1.5 shadow-sm">
+            <span className="material-symbols-outlined text-[24px] text-emerald-600" aria-hidden="true">
               check_circle
             </span>
-            <p className="font-body text-sm text-slate-600">
+            <p className="font-body text-xs sm:text-sm text-slate-600">
               {absentOnly
                 ? `No absent students in ${selectedClass}.`
                 : `No students enrolled in ${selectedClass} yet.`}
             </p>
           </div>
         ) : (
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-1.5">
             {classRoster.map((student) => {
               const isAbsent = student.status === 'absent';
-              const gateSubtitle = isAbsent
-                ? 'Gate Entry · Not arrived'
-                : `Gate Entry · ${student.checkInTime ?? 'Checked In'}`;
+              const isFullPresent = student.status === 'present';
 
               return (
                 <article
                   key={student.id}
-                  className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="rounded-xl bg-white border border-slate-200/90 px-3 py-2.5 shadow-sm flex items-center justify-between gap-2.5"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <StudentAvatar
                       name={student.name}
                       avatarUrl={student.avatarUrl}
-                      sizeClass="w-12 h-12"
+                      sizeClass="w-9 h-9"
                       borderClass="border border-slate-200"
                     />
-                    <div className="flex flex-col min-w-0">
-                      <h2 className="font-body text-base font-semibold text-slate-900 leading-tight truncate">
+                    <div className="flex flex-col min-w-0 gap-0.5">
+                      <h2 className="font-body text-sm font-semibold text-slate-900 leading-tight truncate">
                         {student.name}
                       </h2>
-                      <span
-                        className={`font-body text-sm tabular-nums truncate ${
-                          isAbsent ? 'text-slate-400' : 'text-slate-600'
-                        }`}
-                      >
-                        {gateSubtitle}
-                      </span>
+                      <div className="flex items-center flex-wrap gap-x-2.5 gap-y-0.5 font-label text-[11px] tabular-nums">
+                        <span
+                          className={
+                            student.checkInTime ? 'text-emerald-700 font-semibold' : 'text-slate-400'
+                          }
+                        >
+                          Entry: {student.checkInTime ?? '—'}
+                        </span>
+                        <span className="text-slate-300" aria-hidden="true">
+                          ·
+                        </span>
+                        <span
+                          className={
+                            student.checkOutTime ? 'text-amber-700 font-semibold' : 'text-slate-400'
+                          }
+                        >
+                          Exit: {student.checkOutTime ?? '—'}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
@@ -235,13 +246,15 @@ export const TeacherClassScreen: React.FC = () => {
                     type="button"
                     onClick={() => handleToggleStatus(student.id)}
                     title={isAbsent ? 'Mark student checked in' : 'Mark student absent'}
-                    className={`inline-flex items-center justify-center rounded-md px-2.5 h-7 font-label text-[11px] font-semibold tracking-tight shrink-0 self-start sm:self-auto transition-all hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                    className={`inline-flex items-center justify-center rounded-md px-2 h-6 font-label text-[11px] font-semibold tracking-tight shrink-0 transition-all hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
                       isAbsent
                         ? 'bg-red-100 text-red-800 border border-red-200'
-                        : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                        : isFullPresent
+                          ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                          : 'bg-amber-100 text-amber-900 border border-amber-200'
                     }`}
                   >
-                    {isAbsent ? 'Absent' : 'Checked In'}
+                    {isAbsent ? 'Absent' : isFullPresent ? 'Present' : 'Checked In'}
                   </button>
                 </article>
               );

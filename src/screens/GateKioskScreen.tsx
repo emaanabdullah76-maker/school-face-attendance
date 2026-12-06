@@ -8,6 +8,7 @@ import { useAttendance } from '../context/AttendanceContext';
 import { findBestLocalMatch } from '../lib/attendanceService';
 import {
   announceAlreadyScanned,
+  announceEntryRequired,
   announceGateScan,
   unlockAudioEngine,
 } from '../lib/audioFeedback';
@@ -36,6 +37,7 @@ export const GateKioskScreen: React.FC = () => {
     gateMode,
     setGateMode,
     currentTime,
+    students,
     lastScan,
     cachedEmbeddings,
     cachedFaceStudentCount,
@@ -67,10 +69,12 @@ export const GateKioskScreen: React.FC = () => {
   const cachedEmbeddingsRef = useRef(cachedEmbeddings);
   const confirmLocalMatchRef = useRef(confirmLocalFaceMatch);
   const isMutedRef = useRef(isMuted);
+  const gateModeRef = useRef(gateMode);
 
   cachedEmbeddingsRef.current = cachedEmbeddings;
   confirmLocalMatchRef.current = confirmLocalFaceMatch;
   isMutedRef.current = isMuted;
+  gateModeRef.current = gateMode;
 
   const isMorning = gateMode === 'morning';
 
@@ -97,14 +101,19 @@ export const GateKioskScreen: React.FC = () => {
     };
   }, []);
 
-  // Support Escape key to exit fullscreen camera
+  // Support Escape key + lock mobile background scroll when camera is expanded
   useEffect(() => {
     if (!isExpanded) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setIsExpanded(false);
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [isExpanded]);
 
   // Reset consecutive frame confirmation when switching Morning/Afternoon mode
@@ -201,7 +210,23 @@ export const GateKioskScreen: React.FC = () => {
         if (cancelled) return;
 
         if (matchResult.matched && matchResult.cooldownSkipped) {
-          setRecognitionStatus('Verified recently (10s cooldown)');
+          if (matchResult.alreadyScanned && matchResult.existingTime) {
+            setRecognitionStatus(
+              gateModeRef.current === 'morning'
+                ? `Already Checked In · ${matchResult.existingTime}`
+                : `Already Checked Out · ${matchResult.existingTime}`,
+            );
+          } else if (matchResult.entryRequired) {
+            setRecognitionStatus('Entry Required First — No Morning Scan');
+          } else {
+            setRecognitionStatus('Verified recently (10s cooldown)');
+          }
+        } else if (matchResult.matched && matchResult.entryRequired && matchResult.scanEvent) {
+          setRecognitionStatus(matchResult.scanEvent.statusLabel);
+          showFloatingStudentPopup(matchResult.scanEvent);
+          announceEntryRequired({
+            muted: isMutedRef.current,
+          });
         } else if (matchResult.matched && matchResult.alreadyScanned && matchResult.scanEvent) {
           setRecognitionStatus(matchResult.scanEvent.statusLabel);
           showFloatingStudentPopup(matchResult.scanEvent);
@@ -349,7 +374,7 @@ export const GateKioskScreen: React.FC = () => {
       <div
         className={
           isExpanded
-            ? 'fixed inset-2 sm:inset-4 z-50 rounded-2xl overflow-hidden border border-white/15 bg-slate-950 shadow-2xl flex flex-col'
+            ? 'fixed inset-2 sm:inset-4 h-[calc(100dvh-1rem)] sm:h-[calc(100dvh-2rem)] z-50 rounded-2xl overflow-hidden border border-white/15 bg-slate-950 shadow-2xl flex flex-col'
             : 'rounded-2xl overflow-hidden border border-slate-200/90 bg-slate-950 shadow-sm flex flex-col'
         }
       >
@@ -506,18 +531,24 @@ export const GateKioskScreen: React.FC = () => {
                 <div className="flex items-center gap-3 min-w-0">
                   <div
                     className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
-                      floatingPopup.isDuplicate
-                        ? 'bg-blue-100 text-blue-700'
-                        : floatingPopup.mode === 'morning'
-                          ? 'bg-emerald-100 text-emerald-700'
-                          : 'bg-amber-100 text-amber-800'
+                      floatingPopup.isBlocked
+                        ? 'bg-red-100 text-red-700'
+                        : floatingPopup.isDuplicate
+                          ? 'bg-blue-100 text-blue-700'
+                          : floatingPopup.mode === 'morning'
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-amber-100 text-amber-800'
                     }`}
                   >
                     <span
                       className="material-symbols-outlined material-symbols-filled text-[22px]"
                       aria-hidden="true"
                     >
-                      {floatingPopup.isDuplicate ? 'info' : 'check_circle'}
+                      {floatingPopup.isBlocked
+                        ? 'warning'
+                        : floatingPopup.isDuplicate
+                          ? 'info'
+                          : 'check_circle'}
                     </span>
                   </div>
                   <div className="flex flex-col min-w-0 flex-1">
@@ -532,11 +563,13 @@ export const GateKioskScreen: React.FC = () => {
 
                 <div
                   className={`w-full rounded-lg px-3 py-1.5 font-label text-xs font-semibold tabular-nums text-center ${
-                    floatingPopup.isDuplicate
-                      ? 'bg-blue-100 text-blue-800'
-                      : floatingPopup.mode === 'morning'
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-amber-100 text-amber-900'
+                    floatingPopup.isBlocked
+                      ? 'bg-red-100 text-red-800'
+                      : floatingPopup.isDuplicate
+                        ? 'bg-blue-100 text-blue-800'
+                        : floatingPopup.mode === 'morning'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-amber-100 text-amber-900'
                   }`}
                 >
                   {floatingPopup.statusLabel}
@@ -594,18 +627,24 @@ export const GateKioskScreen: React.FC = () => {
                 <span
                   role="status"
                   className={`w-full inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-label text-sm font-semibold tabular-nums ${
-                    lastScan.isDuplicate
-                      ? 'bg-blue-50 border border-blue-200 text-blue-800'
-                      : lastScan.mode === 'morning'
-                        ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
-                        : 'bg-amber-50 border border-amber-200 text-amber-900'
+                    lastScan.isBlocked
+                      ? 'bg-red-50 border border-red-200 text-red-800'
+                      : lastScan.isDuplicate
+                        ? 'bg-blue-50 border border-blue-200 text-blue-800'
+                        : lastScan.mode === 'morning'
+                          ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                          : 'bg-amber-50 border border-amber-200 text-amber-900'
                   }`}
                 >
                   <span
                     className="material-symbols-outlined material-symbols-filled text-[18px]"
                     aria-hidden="true"
                   >
-                    {lastScan.isDuplicate ? 'info' : 'check_circle'}
+                    {lastScan.isBlocked
+                      ? 'warning'
+                      : lastScan.isDuplicate
+                        ? 'info'
+                        : 'check_circle'}
                   </span>
                   <span>{lastScan.statusLabel}</span>
                 </span>
@@ -628,6 +667,62 @@ export const GateKioskScreen: React.FC = () => {
                     : 'Look into the camera for Afternoon Exit'}
                 </p>
               </div>
+            </div>
+          )}
+        </article>
+
+        {/* Compact Today's Student Entry & Exit Log */}
+        <article className="rounded-xl bg-white border border-slate-200 shadow-sm p-3.5 flex flex-col gap-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-title text-sm font-bold text-slate-900">
+              Today&apos;s Gate Entry &amp; Exit
+            </h2>
+            <span className="font-label text-[11px] font-semibold text-slate-500 tabular-nums">
+              {students.filter((s) => s.checkInTime || s.checkOutTime).length}/{students.length} checked
+            </span>
+          </div>
+
+          {students.length === 0 ? (
+            <p className="font-body text-xs text-slate-500">
+              No students registered yet.
+            </p>
+          ) : (
+            <div className="flex flex-col divide-y divide-slate-100 max-h-60 overflow-y-auto pr-0.5">
+              {students.map((stu) => (
+                <div
+                  key={stu.id}
+                  className="py-2 first:pt-0.5 last:pb-0.5 flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <StudentAvatar
+                      name={stu.name}
+                      avatarUrl={stu.avatarUrl}
+                      sizeClass="w-7 h-7"
+                      borderClass="border border-slate-200"
+                    />
+                    <div className="flex flex-col min-w-0">
+                      <span className="font-body text-xs font-semibold text-slate-900 truncate">
+                        {stu.name}
+                      </span>
+                      <span className="font-label text-[10px] text-slate-500 truncate">
+                        {stu.rawGradeLabel || stu.grade}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0 font-label text-[11px] tabular-nums">
+                    <span className={stu.checkInTime ? 'text-emerald-700 font-semibold' : 'text-slate-400'}>
+                      In: {stu.checkInTime ?? '—'}
+                    </span>
+                    <span className="text-slate-300" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className={stu.checkOutTime ? 'text-amber-700 font-semibold' : 'text-slate-400'}>
+                      Out: {stu.checkOutTime ?? '—'}
+                    </span>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </article>

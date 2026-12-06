@@ -612,7 +612,7 @@ export const FaceEnrollmentScreen: React.FC = () => {
                   setStudentCode(e.target.value);
                   setSavedStudentId(null);
                 }}
-                placeholder="e.g. OAK-2026-1042"
+                placeholder="e.g. EMN-2026-1042"
                 className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 font-body text-base text-slate-900 tabular-nums placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 min-h-[48px]"
               />
             </div>

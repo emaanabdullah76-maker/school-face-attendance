@@ -15,6 +15,8 @@ function getAudioContext(): AudioContext | null {
   return sharedAudioCtx;
 }
 
+let speechPrimed = false;
+
 /**
  * Call on user gestures (tap/click) so Web Audio API and SpeechSynthesis are unlocked on iOS/Chrome.
  */
@@ -34,6 +36,18 @@ export function unlockAudioEngine(): void {
     }
   } catch {
     // Ignore audio unlock errors on restricted browsers
+  }
+
+  // Prime window.speechSynthesis on user gesture so async voice announcements work on iOS Safari
+  if (!speechPrimed && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    try {
+      const primer = new SpeechSynthesisUtterance('');
+      primer.volume = 0;
+      window.speechSynthesis.speak(primer);
+      speechPrimed = true;
+    } catch {
+      // Ignore speech primer errors
+    }
   }
 }
 
@@ -151,6 +165,25 @@ export function announceAlreadyScanned(params: {
   window.setTimeout(() => {
     speakText(notice, { volume: 0.85, rate: 1.0 });
   }, 240);
+}
+
+/**
+ * Alert tone + spoken reminder when Afternoon Exit is attempted before Morning Entry today.
+ */
+export function announceEntryRequired(params: { muted: boolean }): void {
+  if (params.muted) return;
+
+  playToneSequence(
+    [
+      { freq: 392, delay: 0, duration: 0.14, type: 'triangle' }, // G4
+      { freq: 329.63, delay: 0.15, duration: 0.22, type: 'triangle' }, // E4
+    ],
+    0.55,
+  );
+
+  window.setTimeout(() => {
+    speakText('Entry required first', { volume: 0.95, rate: 1.0 });
+  }, 260);
 }
 
 /**

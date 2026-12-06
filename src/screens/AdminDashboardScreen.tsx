@@ -14,12 +14,6 @@ interface AdminDashboardScreenProps {
   onOpenMenu: () => void;
 }
 
-function getTimeSubtitle(student: StudentRecord): string {
-  const inPart = `In ${student.checkInTime ?? '—'}`;
-  const outPart = `Out ${student.checkOutTime ?? '—'}`;
-  return `${inPart} · ${outPart}`;
-}
-
 function getStatusBadgeConfig(status: AttendanceStatus): {
   label: string;
   classes: string;
@@ -132,7 +126,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
 
   const cycleStatus = async (student: StudentRecord) => {
     setActionError(null);
-    const order: AttendanceStatus[] = ['present', 'no_afternoon', 'no_morning', 'absent'];
+    const order: AttendanceStatus[] = ['present', 'no_afternoon', 'absent'];
     const currentIdx = order.indexOf(student.status);
     const nextStatus = order[(currentIdx + 1) % order.length];
     try {
@@ -261,53 +255,53 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
         </div>
       )}
 
-      {/* KPI Section: 4-State Daily Summary */}
-      <section aria-label="Attendance summary" className="grid grid-cols-2 md:grid-cols-4 gap-3 items-stretch">
+      {/* Compact KPI Section: 4-State Daily Summary */}
+      <section aria-label="Attendance summary" className="grid grid-cols-2 md:grid-cols-4 gap-2 items-stretch">
         {isLoading && students.length === 0 ? (
           [0, 1, 2, 3].map((idx) => (
             <div
               key={idx}
               aria-hidden="true"
-              className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-2.5 animate-pulse"
+              className="rounded-xl bg-white border border-slate-200 p-3 shadow-sm flex flex-col justify-between gap-2 animate-pulse"
             >
-              <div className="h-3.5 w-24 rounded-md bg-slate-200" />
-              <div className="h-8 w-16 rounded-lg bg-indigo-100/90" />
+              <div className="h-3 w-20 rounded bg-slate-200" />
+              <div className="h-6 w-12 rounded bg-indigo-100/90" />
             </div>
           ))
         ) : (
           <>
-            <article className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-1">
-              <span className="font-label text-xs font-semibold text-slate-500">
+            <article className="rounded-xl bg-white border border-slate-200 px-3 py-2.5 shadow-sm flex flex-col justify-between gap-0.5">
+              <span className="font-label text-[11px] font-semibold text-slate-500">
                 Total Students
               </span>
-              <span className="font-headline text-3xl font-bold text-slate-900 tabular-nums">
+              <span className="font-headline text-2xl font-bold text-slate-900 tabular-nums">
                 {kpis.totalStudents.toLocaleString()}
               </span>
             </article>
 
-            <article className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-1">
-              <span className="font-label text-xs font-semibold text-slate-500">
+            <article className="rounded-xl bg-white border border-slate-200 px-3 py-2.5 shadow-sm flex flex-col justify-between gap-0.5">
+              <span className="font-label text-[11px] font-semibold text-slate-500">
                 Present (Both Scans)
               </span>
-              <span className="font-headline text-3xl font-bold text-emerald-700 tabular-nums">
+              <span className="font-headline text-2xl font-bold text-emerald-700 tabular-nums">
                 {kpis.presentFullDay.toLocaleString()}
               </span>
             </article>
 
-            <article className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-1">
-              <span className="font-label text-xs font-semibold text-slate-500">
+            <article className="rounded-xl bg-white border border-slate-200 px-3 py-2.5 shadow-sm flex flex-col justify-between gap-0.5">
+              <span className="font-label text-[11px] font-semibold text-slate-500">
                 Partial Scan
               </span>
-              <span className="font-headline text-3xl font-bold text-amber-700 tabular-nums">
+              <span className="font-headline text-2xl font-bold text-amber-700 tabular-nums">
                 {kpis.partialScan.toLocaleString()}
               </span>
             </article>
 
-            <article className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-1">
-              <span className="font-label text-xs font-semibold text-slate-500">
+            <article className="rounded-xl bg-white border border-slate-200 px-3 py-2.5 shadow-sm flex flex-col justify-between gap-0.5">
+              <span className="font-label text-[11px] font-semibold text-slate-500">
                 Absent
               </span>
-              <span className="font-headline text-3xl font-bold text-red-700 tabular-nums">
+              <span className="font-headline text-2xl font-bold text-red-700 tabular-nums">
                 {kpis.absentCount.toLocaleString()}
               </span>
             </article>
@@ -315,12 +309,12 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
         )}
       </section>
 
-      {/* Filter & Admin Actions Card */}
-      <section aria-label="Filter and actions" className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-sm flex flex-col gap-3">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+      {/* Compact Filter & Admin Actions Card */}
+      <section aria-label="Filter and actions" className="rounded-xl bg-white border border-slate-200/90 p-3 shadow-sm flex flex-col gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <div className="relative sm:col-span-2">
             <span
-              className="material-symbols-outlined text-[18px] text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="material-symbols-outlined text-[16px] text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             >
               search
@@ -331,7 +325,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
               onChange={(e) => setSearchQuery(e.target.value)}
               aria-label="Search students by name or ID"
               placeholder="Search student name or ID..."
-              className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-4 py-2 font-body text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 min-h-[42px]"
+              className="w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-1.5 font-body text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 h-9"
             />
           </div>
 
@@ -339,7 +333,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
             value={gradeFilter}
             onChange={(e) => setGradeFilter(e.target.value)}
             aria-label="Filter by grade"
-            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-body text-sm font-medium text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 min-h-[42px]"
+            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-body text-xs sm:text-sm font-medium text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 h-9"
           >
             <option value="all">All Grades</option>
             {gradeOptions.map((g) => (
@@ -414,43 +408,42 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
         </div>
       </section>
 
-      {/* Main List: Student Roster & Today's Activity */}
-      <section className="flex-1 flex flex-col gap-3" aria-label="Today's Gate Activity">
-        <div className="flex items-center justify-between gap-2 px-1">
-          <h2 className="font-title text-lg sm:text-xl font-bold text-slate-900">
+      {/* Main List: Compact Student Roster & Today's Activity */}
+      <section className="flex-1 flex flex-col gap-2" aria-label="Today's Gate Activity">
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <h2 className="font-title text-base sm:text-lg font-bold text-slate-900">
             Students &amp; Gate Activity
           </h2>
-          <span className="font-label text-xs font-semibold text-slate-500 tabular-nums">
+          <span className="font-label text-[11px] font-semibold text-slate-500 tabular-nums">
             {filteredStudents.length} {filteredStudents.length === 1 ? 'student' : 'students'}
           </span>
         </div>
 
         {isLoading && students.length === 0 ? (
-          <div className="flex flex-col gap-2.5" aria-label="Loading student attendance rows">
+          <div className="flex flex-col gap-1.5" aria-label="Loading student attendance rows">
             {[0, 1, 2, 3].map((i) => (
               <div
                 key={i}
                 aria-hidden="true"
-                className="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-pulse"
+                className="rounded-xl bg-white border border-slate-200 px-3 py-2.5 shadow-sm flex items-center justify-between gap-2.5 animate-pulse"
               >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-12 h-12 rounded-full bg-slate-200 shrink-0" />
-                  <div className="flex flex-col gap-2 flex-1 min-w-0">
-                    <div className="h-4 w-40 max-w-full rounded-md bg-slate-200" />
-                    <div className="h-3 w-52 max-w-full rounded-md bg-slate-100" />
-                    <div className="h-3 w-32 rounded-md bg-slate-100" />
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <div className="w-9 h-9 rounded-full bg-slate-200 shrink-0" />
+                  <div className="flex flex-col gap-1.5 flex-1 min-w-0">
+                    <div className="h-3.5 w-32 max-w-full rounded bg-slate-200" />
+                    <div className="h-2.5 w-44 max-w-full rounded bg-slate-100" />
                   </div>
                 </div>
-                <div className="h-8 w-28 rounded-full bg-indigo-100/80 shrink-0" />
+                <div className="h-6 w-20 rounded-md bg-indigo-100/80 shrink-0" />
               </div>
             ))}
           </div>
         ) : filteredStudents.length === 0 ? (
-          <div className="rounded-2xl bg-white border border-slate-200 p-8 text-center flex flex-col items-center gap-3 shadow-sm">
-            <span className="material-symbols-outlined text-[34px] text-slate-400" aria-hidden="true">
+          <div className="rounded-xl bg-white border border-slate-200 p-6 text-center flex flex-col items-center gap-2 shadow-sm">
+            <span className="material-symbols-outlined text-[28px] text-slate-400" aria-hidden="true">
               person_search
             </span>
-            <p className="font-body text-sm text-slate-600 max-w-sm">
+            <p className="font-body text-xs sm:text-sm text-slate-600 max-w-sm">
               {students.length === 0
                 ? 'No students enrolled yet. Tap Add Student above or open Enroll Student to register a 3D face profile.'
                 : 'No students match your current search or grade filter.'}
@@ -462,57 +455,73 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
                   setSearchQuery('');
                   setGradeFilter('all');
                 }}
-                className="rounded-md bg-white text-indigo-700 border border-indigo-200 px-3 h-7 font-label text-xs font-semibold hover:bg-indigo-50 active:scale-[0.97] transition-all"
+                className="rounded-md bg-white text-indigo-700 border border-indigo-200 px-2.5 h-7 font-label text-xs font-semibold hover:bg-indigo-50 active:scale-[0.97] transition-all"
               >
                 Clear Filters
               </button>
             )}
           </div>
         ) : (
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-1.5">
             {filteredStudents.map((student) => {
               const badge = getStatusBadgeConfig(student.status);
 
               return (
                 <article
                   key={student.id}
-                  className="rounded-2xl bg-white border border-slate-200/90 p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="rounded-xl bg-white border border-slate-200/90 px-3 py-2.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <StudentAvatar
                       name={student.name}
                       avatarUrl={student.avatarUrl}
-                      sizeClass="w-11 h-11"
+                      sizeClass="w-9 h-9"
                       borderClass="border border-slate-200"
                     />
                     <div className="flex flex-col min-w-0 gap-0.5">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <h3 className="font-body text-base font-semibold text-slate-950 leading-tight truncate">
+                        <h3 className="font-body text-sm font-semibold text-slate-950 leading-tight truncate">
                           {student.name}
                         </h3>
                         {!student.faceEnrolled && (
-                          <span className="inline-flex items-center rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 font-label text-[10px] font-semibold shrink-0">
+                          <span className="inline-flex items-center rounded bg-amber-100 text-amber-800 px-1.5 py-0.5 font-label text-[9px] font-semibold shrink-0">
                             No 3D Face
                           </span>
                         )}
                       </div>
-                      <span className="font-label text-xs text-slate-600 truncate">
+                      <span className="font-label text-[11px] text-slate-500 truncate">
                         {student.rawGradeLabel || `${student.grade} · ${student.section}`} · {student.studentCode}
                       </span>
-                      <span className="font-label text-xs text-slate-500 tabular-nums">
-                        {getTimeSubtitle(student)}
-                      </span>
+                      <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 font-label text-[11px] tabular-nums">
+                        <span
+                          className={
+                            student.checkInTime ? 'text-emerald-700 font-semibold' : 'text-slate-400'
+                          }
+                        >
+                          Entry: {student.checkInTime ?? '—'}
+                        </span>
+                        <span className="text-slate-300" aria-hidden="true">
+                          ·
+                        </span>
+                        <span
+                          className={
+                            student.checkOutTime ? 'text-amber-700 font-semibold' : 'text-slate-400'
+                          }
+                        >
+                          Exit: {student.checkOutTime ?? '—'}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 self-start sm:self-center shrink-0">
+                  <div className="flex items-center gap-1 self-start sm:self-center shrink-0">
                     <button
                       type="button"
                       onClick={() => cycleStatus(student)}
                       title="Tap to cycle daily status"
-                      className={`inline-flex items-center justify-center gap-1 rounded-md px-2.5 h-7 font-label text-[11px] font-semibold tracking-tight transition-all hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 whitespace-nowrap ${badge.classes}`}
+                      className={`inline-flex items-center justify-center gap-1 rounded-md px-2 h-6 font-label text-[10px] font-semibold tracking-tight transition-all hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 whitespace-nowrap ${badge.classes}`}
                     >
-                      <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                      <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
                         {badge.icon}
                       </span>
                       <span>{badge.label}</span>
@@ -526,9 +535,9 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
                       }}
                       aria-label={`Edit ${student.name}`}
                       title="Edit student"
-                      className="w-7 h-7 rounded-md bg-white border border-slate-200 text-slate-600 shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-slate-50 hover:text-slate-900 active:scale-[0.96] inline-flex items-center justify-center transition-all"
+                      className="w-6 h-6 rounded-md bg-white border border-slate-200 text-slate-600 shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-slate-50 hover:text-slate-900 active:scale-[0.96] inline-flex items-center justify-center transition-all"
                     >
-                      <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                      <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
                         edit
                       </span>
                     </button>
@@ -538,9 +547,9 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
                       onClick={() => setStudentPendingDelete(student)}
                       aria-label={`Remove ${student.name}`}
                       title="Remove student"
-                      className="w-7 h-7 rounded-md bg-white border border-red-200 text-red-600 shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-red-50 active:scale-[0.96] inline-flex items-center justify-center transition-all"
+                      className="w-6 h-6 rounded-md bg-white border border-red-200 text-red-600 shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-red-50 active:scale-[0.96] inline-flex items-center justify-center transition-all"
                     >
-                      <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                      <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
                         delete
                       </span>
                     </button>
