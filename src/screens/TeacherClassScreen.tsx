@@ -3,12 +3,14 @@ import { StudentAvatar } from '../components/StudentAvatar';
 import { SupabasePermissionBanner } from '../components/SupabasePermissionBanner';
 import { useAttendance } from '../context/AttendanceContext';
 import { CLASS_COHORTS } from '../data/initialData';
+import { extractErrorMessage } from '../lib/authClient';
 
 export const TeacherClassScreen: React.FC = () => {
   const { authUser, students, classes, isLoading, currentTime, getClassSummary, toggleTeacherStudentStatus } =
     useAttendance();
   const [selectedClass, setSelectedClass] = useState<string>('Grade 10-A');
   const [absentOnly, setAbsentOnly] = useState(false);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
 
   const classTabs = useMemo(() => {
@@ -36,17 +38,22 @@ export const TeacherClassScreen: React.FC = () => {
   }, [classes, selectedClass]);
 
   const handleToggleStatus = async (studentId: string) => {
+    if (updatingId === studentId) return;
     setStatusError(null);
+    setUpdatingId(studentId);
     try {
       await toggleTeacherStudentStatus(studentId);
     } catch (err) {
-      setStatusError(
-        err instanceof Error ? err.message : 'Unable to update student attendance status.',
-      );
+      setStatusError(extractErrorMessage(err, 'Unable to update student attendance status.'));
+    } finally {
+      setUpdatingId((curr) => (curr === studentId ? null : curr));
     }
   };
 
   const summary = getClassSummary(selectedClass);
+
+  const hour = currentTime.getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
   const formattedDate = currentTime.toLocaleDateString('en-US', {
     weekday: 'long',
@@ -69,12 +76,12 @@ export const TeacherClassScreen: React.FC = () => {
       <header className="flex items-center justify-between gap-2.5 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 shadow-sm">
         <div className="flex flex-col gap-0.5 min-w-0">
           <h1 className="font-title text-base sm:text-lg font-bold text-slate-900 leading-tight truncate">
-            Good morning, {authUser?.name || 'Teacher'}
+            {greeting}, {authUser?.name || 'Teacher'}
           </h1>
           <p className="font-body text-xs text-slate-500">{formattedDate}</p>
         </div>
-        <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+        <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+          <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
             school
           </span>
         </div>
@@ -98,7 +105,7 @@ export const TeacherClassScreen: React.FC = () => {
               <div
                 key={idx}
                 aria-hidden="true"
-                className="h-7 w-24 rounded-md bg-white border border-slate-200 shrink-0 animate-pulse"
+                className="h-9 w-24 rounded-lg bg-white border border-slate-200 shrink-0 animate-pulse"
               />
             ))
           : classTabs.map((cohort) => {
@@ -109,9 +116,9 @@ export const TeacherClassScreen: React.FC = () => {
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => setSelectedClass(cohort.classKey)}
-                  className={`inline-flex items-center justify-center rounded-md px-2.5 h-7 font-label text-[11px] font-semibold tracking-tight transition-all duration-150 shrink-0 whitespace-nowrap active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                  className={`inline-flex items-center justify-center rounded-lg px-3 h-9 font-label text-xs sm:text-sm font-semibold tracking-tight transition-all duration-150 shrink-0 whitespace-nowrap active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                     isSelected
-                      ? 'bg-indigo-600 border border-indigo-700 text-white shadow-xs'
+                      ? 'bg-blue-600 border border-blue-700 text-white shadow-xs'
                       : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
                   }`}
                 >
@@ -124,12 +131,12 @@ export const TeacherClassScreen: React.FC = () => {
       {/* Compact Summary & Absent Only Filter Bar */}
       <section
         aria-label="Class attendance summary"
-        className="flex items-center justify-between gap-2.5 bg-white border border-slate-200/90 rounded-xl px-3.5 py-2 shadow-sm min-h-[42px]"
+        className="flex items-center justify-between gap-2.5 bg-white border border-slate-200/90 rounded-xl px-3.5 py-2.5 shadow-sm min-h-[44px]"
       >
         {isLoading && students.length === 0 ? (
           <>
             <div className="h-3.5 w-36 rounded bg-slate-200 animate-pulse" aria-hidden="true" />
-            <div className="h-5 w-24 rounded bg-indigo-100/80 animate-pulse" aria-hidden="true" />
+            <div className="h-5 w-24 rounded bg-blue-100/80 animate-pulse" aria-hidden="true" />
           </>
         ) : (
           <>
@@ -140,7 +147,7 @@ export const TeacherClassScreen: React.FC = () => {
             <div className="flex items-center gap-2 shrink-0">
               <label
                 htmlFor="absent-toggle"
-                className="font-label text-[11px] sm:text-xs font-medium text-slate-700 cursor-pointer select-none"
+                className="font-label text-xs font-medium text-slate-700 cursor-pointer select-none"
               >
                 Absent Only
               </label>
@@ -151,8 +158,8 @@ export const TeacherClassScreen: React.FC = () => {
                 aria-checked={absentOnly}
                 aria-label="Show absent students only"
                 onClick={() => setAbsentOnly((prev) => !prev)}
-                className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
-                  absentOnly ? 'bg-indigo-600' : 'bg-slate-300/90'
+                className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                  absentOnly ? 'bg-blue-600' : 'bg-slate-300/90'
                 }`}
               >
                 <span
@@ -183,7 +190,7 @@ export const TeacherClassScreen: React.FC = () => {
                     <div className="h-2.5 w-40 max-w-full rounded bg-slate-100" />
                   </div>
                 </div>
-                <div className="h-6 w-20 rounded-md bg-indigo-100/80 shrink-0" />
+                <div className="h-7 w-20 rounded-lg bg-blue-100/80 shrink-0" />
               </div>
             ))}
           </div>
@@ -203,6 +210,8 @@ export const TeacherClassScreen: React.FC = () => {
             {classRoster.map((student) => {
               const isAbsent = student.status === 'absent';
               const isFullPresent = student.status === 'present';
+              const isNoMorning = student.status === 'no_morning';
+              const isUpdating = updatingId === student.id;
 
               return (
                 <article
@@ -244,17 +253,32 @@ export const TeacherClassScreen: React.FC = () => {
 
                   <button
                     type="button"
+                    disabled={isUpdating}
                     onClick={() => handleToggleStatus(student.id)}
-                    title={isAbsent ? 'Mark student checked in' : 'Mark student absent'}
-                    className={`inline-flex items-center justify-center rounded-md px-2 h-6 font-label text-[11px] font-semibold tracking-tight shrink-0 transition-all hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                    title={
+                      isAbsent
+                        ? 'Mark student checked in'
+                        : "Clear today's attendance (mark absent)"
+                    }
+                    className={`inline-flex items-center justify-center rounded-lg px-3 h-8 font-label text-xs font-semibold tracking-tight shrink-0 transition-all hover:opacity-90 active:scale-[0.97] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                       isAbsent
                         ? 'bg-red-100 text-red-800 border border-red-200'
                         : isFullPresent
                           ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                          : 'bg-amber-100 text-amber-900 border border-amber-200'
+                          : isNoMorning
+                            ? 'bg-orange-100 text-orange-900 border border-orange-200'
+                            : 'bg-amber-100 text-amber-900 border border-amber-200'
                     }`}
                   >
-                    {isAbsent ? 'Absent' : isFullPresent ? 'Present' : 'Checked In'}
+                    {isUpdating
+                      ? 'Saving...'
+                      : isAbsent
+                        ? 'Absent'
+                        : isFullPresent
+                          ? 'Present'
+                          : isNoMorning
+                            ? 'Exit Only'
+                            : 'Checked In'}
                   </button>
                 </article>
               );

@@ -10,6 +10,8 @@ export interface FacePoseResult {
   boxWidth: number;
   boxHeight: number;
   boxRatio: number; // minimum normalized dimension (0..1) relative to video frame
+  centerX: number; // normalized face center X (0..1)
+  centerY: number; // normalized face center Y (0..1)
 }
 
 const humanConfig: Partial<Config> = {
@@ -102,8 +104,16 @@ export async function detectFaceAndPose(
   const faceScore = face.faceScore ?? face.score ?? 0;
   const boxWidth = face.box?.[2] ?? face.size?.[0] ?? 0;
   const boxHeight = face.box?.[3] ?? face.size?.[1] ?? 0;
-  const rawW = face.boxRaw?.[2] ?? (videoElement.videoWidth > 0 ? boxWidth / videoElement.videoWidth : 0);
-  const rawH = face.boxRaw?.[3] ?? (videoElement.videoHeight > 0 ? boxHeight / videoElement.videoHeight : 0);
+  const rawX =
+    face.boxRaw?.[0] ??
+    (videoElement.videoWidth > 0 && face.box ? face.box[0] / videoElement.videoWidth : 0.25);
+  const rawY =
+    face.boxRaw?.[1] ??
+    (videoElement.videoHeight > 0 && face.box ? face.box[1] / videoElement.videoHeight : 0.25);
+  const rawW =
+    face.boxRaw?.[2] ?? (videoElement.videoWidth > 0 ? boxWidth / videoElement.videoWidth : 0);
+  const rawH =
+    face.boxRaw?.[3] ?? (videoElement.videoHeight > 0 ? boxHeight / videoElement.videoHeight : 0);
 
   return {
     embedding: Array.from(face.embedding),
@@ -115,5 +125,48 @@ export async function detectFaceAndPose(
     boxWidth,
     boxHeight,
     boxRatio: Math.min(rawW, rawH),
+    centerX: rawX + rawW / 2,
+    centerY: rawY + rawH / 2,
   };
+}
+
+/**
+ * L2-normalize each embedding vector, average them component-wise, and L2-normalize the result.
+ */
+export function averageNormalizedEmbeddings(embeddings: number[][]): number[] {
+  if (embeddings.length === 0) return [];
+  if (embeddings.length === 1) return embeddings[0];
+
+  const dim = embeddings[0].length;
+  const accum = new Float64Array(dim);
+  let validCount = 0;
+
+  for (const vec of embeddings) {
+    if (vec.length !== dim) continue;
+    let sumSq = 0;
+    for (let i = 0; i < dim; i++) {
+      sumSq += vec[i] * vec[i];
+    }
+    if (sumSq <= 0) continue;
+    const invNorm = 1 / Math.sqrt(sumSq);
+    for (let i = 0; i < dim; i++) {
+      accum[i] += vec[i] * invNorm;
+    }
+    validCount += 1;
+  }
+
+  if (validCount === 0) return embeddings[0];
+
+  let outSq = 0;
+  for (let i = 0; i < dim; i++) {
+    outSq += accum[i] * accum[i];
+  }
+  if (outSq <= 0) return embeddings[0];
+
+  const outInvNorm = 1 / Math.sqrt(outSq);
+  const averaged = new Array<number>(dim);
+  for (let i = 0; i < dim; i++) {
+    averaged[i] = accum[i] * outInvNorm;
+  }
+  return averaged;
 }

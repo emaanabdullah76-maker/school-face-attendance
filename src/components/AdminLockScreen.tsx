@@ -49,7 +49,7 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
     <div className="w-full max-w-md mx-auto pt-4">
       <div className="rounded-3xl bg-white border border-slate-200/90 shadow-sm p-6 flex flex-col gap-4">
         <div className="flex flex-col items-center text-center gap-2">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+          <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
             <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
               admin_panel_settings
             </span>
@@ -66,7 +66,7 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
         {error && (
           <div
             role="alert"
-            className="rounded-2xl bg-red-50 border border-red-200 text-red-800 px-3.5 py-2.5 font-body text-xs sm:text-sm"
+            className="rounded-xl bg-red-50 border border-red-200 text-red-800 px-3.5 py-2.5 font-body text-xs sm:text-sm"
           >
             {error}
           </div>
@@ -88,15 +88,15 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
                   setError(null);
                 }}
                 placeholder="Enter admin password"
-                className="w-full rounded-xl border border-slate-300 bg-white pl-4 pr-11 py-2.5 font-body text-base text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 min-h-[46px]"
+                className="w-full rounded-xl border border-slate-300 bg-white pl-4 pr-11 py-2.5 font-body text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 min-h-[44px]"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
               >
-                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   {showPassword ? 'visibility_off' : 'visibility'}
                 </span>
               </button>
@@ -120,16 +120,16 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
                 setError(null);
               }}
               placeholder="••••"
-              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 font-display text-xl tracking-[0.4em] text-center text-slate-900 placeholder:text-slate-400 placeholder:tracking-normal focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 min-h-[48px] tabular-nums"
+              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 font-display text-xl tracking-[0.4em] text-center text-slate-900 placeholder:text-slate-400 placeholder:tracking-normal focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 min-h-[46px] tabular-nums"
             />
           </div>
 
           <button
             type="submit"
             disabled={submitting}
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 border border-indigo-700/80 text-white px-4 h-10 font-label text-xs sm:text-[13px] font-semibold tracking-tight shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(15,23,42,0.12)] hover:bg-indigo-700 active:scale-[0.98] transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 border border-blue-700/80 text-white px-4 py-2.5 h-10 font-label text-sm font-semibold tracking-tight shadow-xs hover:bg-blue-700 active:scale-[0.98] transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
-            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
               lock_open
             </span>
             <span>{submitting ? 'Verifying Admin...' : 'Switch to Admin'}</span>
@@ -140,9 +140,9 @@ export const AdminLockScreen: React.FC<AdminLockScreenProps> = ({
           <button
             type="button"
             onClick={() => navigateTo('kiosk')}
-            className="inline-flex items-center justify-center gap-1 rounded-md bg-white border border-slate-200 text-slate-700 px-2.5 h-7 font-label text-[11px] font-semibold shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-slate-50 active:scale-[0.97] transition-all"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 px-4 h-10 font-label text-sm font-semibold shadow-xs hover:bg-slate-50 active:scale-[0.98] transition-all"
           >
-            <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
               arrow_back
             </span>
             <span>Back to Gate Kiosk</span>

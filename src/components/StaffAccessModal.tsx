@@ -38,6 +38,8 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ open, onClos
   const [latestIssued, setLatestIssued] = useState<GeneratedStaffCredentials | null>(null);
   const [copiedIssued, setCopiedIssued] = useState(false);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [handlingRequestId, setHandlingRequestId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
@@ -146,20 +148,24 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ open, onClos
   };
 
   const handleRegenerate = async (accountId: string) => {
-    if (!authToken) return;
+    if (!authToken || regeneratingId === accountId) return;
     setError(null);
+    setRegeneratingId(accountId);
     try {
       const issued = await regenerateStaffCredentials(authToken, accountId);
       setLatestIssued(issued);
       setCopiedIssued(false);
     } catch (err) {
       setError(extractErrorMessage(err, 'Unable to regenerate credentials.'));
+    } finally {
+      setRegeneratingId((curr) => (curr === accountId ? null : curr));
     }
   };
 
   const handleDelete = async (accountId: string) => {
-    if (!authToken) return;
+    if (!authToken || deletingId === accountId) return;
     setError(null);
+    setDeletingId(accountId);
     try {
       await deleteStaffAccount(authToken, accountId);
       setConfirmRemoveId(null);
@@ -168,7 +174,9 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ open, onClos
       }
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to revoke account.');
+      setError(extractErrorMessage(err, 'Unable to revoke account.'));
+    } finally {
+      setDeletingId((curr) => (curr === accountId ? null : curr));
     }
   };
 
@@ -209,9 +217,9 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ open, onClos
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="w-7 h-7 rounded-md bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 active:scale-[0.97] inline-flex items-center justify-center shadow-[0_1px_1px_rgba(15,23,42,0.04)] transition-all shrink-0"
+            className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 active:scale-[0.97] inline-flex items-center justify-center shadow-xs transition-all shrink-0"
           >
-            <span className="material-symbols-outlined text-[15px]">close</span>
+            <span className="material-symbols-outlined text-[18px]">close</span>
           </button>
         </div>
 
@@ -379,9 +387,9 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ open, onClos
                 role="radio"
                 aria-checked={targetRole === 'admin'}
                 onClick={() => setTargetRole('admin')}
-                className={`rounded-md h-7 font-label text-xs font-semibold transition-all ${
+                className={`rounded-md h-8 font-label text-xs font-semibold transition-all ${
                   targetRole === 'admin'
-                    ? 'bg-white text-indigo-700 shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                    ? 'bg-white text-blue-700 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -395,7 +403,7 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ open, onClos
             value={staffName}
             onChange={(e) => setStaffName(e.target.value)}
             placeholder={effectiveRole === 'admin' ? 'Admin name' : 'Member / Teacher name'}
-            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 font-body text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 min-h-[42px]"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 font-body text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 min-h-[42px]"
           />
 
           {customMode && (
@@ -405,7 +413,7 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ open, onClos
                 value={customPassword}
                 onChange={(e) => setCustomPassword(e.target.value)}
                 placeholder={`Password (min ${minPasswordLength})`}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-body text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 min-h-[40px]"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-body text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 min-h-[40px]"
               />
               <input
                 type="text"
@@ -414,7 +422,7 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ open, onClos
                 value={customPin}
                 onChange={(e) => setCustomPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
                 placeholder="4-digit PIN"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 min-h-[40px] tabular-nums"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 min-h-[40px] tabular-nums"
               />
             </div>
           )}
@@ -422,17 +430,17 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ open, onClos
           <button
             type="submit"
             disabled={submitting}
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-indigo-700/80 bg-indigo-600 text-white px-4 h-9 font-label text-xs font-semibold tracking-tight shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(15,23,42,0.12)] hover:bg-indigo-500 active:scale-[0.98] transition-all disabled:opacity-60"
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-blue-700/80 bg-blue-600 text-white px-4 h-10 font-label text-sm font-semibold tracking-tight shadow-xs hover:bg-blue-700 active:scale-[0.98] transition-all disabled:opacity-60"
           >
-            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
               vpn_key
             </span>
             <span>
               {submitting
                 ? 'Generating...'
                 : effectiveRole === 'admin'
-                  ? 'Generate Admin Password & PIN'
-                  : 'Generate Member Password & PIN'}
+                  ? 'Generate Admin Key'
+                  : 'Generate Member Key'}
             </span>
           </button>
         </form>
@@ -470,9 +478,9 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ open, onClos
                       <span
                         className={`inline-flex items-center rounded-md px-1.5 py-0.5 font-label text-[10px] font-semibold ${
                           isFirstAdmin
-                            ? 'bg-indigo-600 text-white'
+                            ? 'bg-blue-600 text-white'
                             : isAccountAdmin
-                              ? 'bg-indigo-100 text-indigo-800'
+                              ? 'bg-blue-100 text-blue-800'
                               : 'bg-emerald-100 text-emerald-800'
                         }`}
                       >
@@ -486,15 +494,17 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ open, onClos
                           <>
                             <button
                               type="button"
+                              disabled={deletingId === acc.id}
                               onClick={() => handleDelete(acc.id)}
-                              className="rounded-md border border-red-700/80 bg-red-600 text-white px-2.5 h-7 font-label text-[11px] font-semibold hover:bg-red-700 active:scale-[0.97] transition-all"
+                              className="rounded-md border border-red-700/80 bg-red-600 text-white px-2.5 h-7 font-label text-[11px] font-semibold hover:bg-red-700 active:scale-[0.97] disabled:opacity-60 transition-all"
                             >
-                              Confirm
+                              {deletingId === acc.id ? 'Removing...' : 'Confirm'}
                             </button>
                             <button
                               type="button"
+                              disabled={deletingId === acc.id}
                               onClick={() => setConfirmRemoveId(null)}
-                              className="rounded-md border border-slate-200 bg-white text-slate-700 px-2.5 h-7 font-label text-[11px] font-semibold hover:bg-slate-50 active:scale-[0.97] transition-all"
+                              className="rounded-md border border-slate-200 bg-white text-slate-700 px-2.5 h-7 font-label text-[11px] font-semibold hover:bg-slate-50 active:scale-[0.97] disabled:opacity-60 transition-all"
                             >
                               Cancel
                             </button>
@@ -503,14 +513,20 @@ export const StaffAccessModal: React.FC<StaffAccessModalProps> = ({ open, onClos
                           <>
                             <button
                               type="button"
+                              disabled={regeneratingId === acc.id}
                               onClick={() => handleRegenerate(acc.id)}
                               title="Generate new Password & PIN"
-                              className="inline-flex items-center gap-1 rounded-md bg-white border border-slate-200 text-slate-700 px-2 h-7 font-label text-[11px] font-semibold hover:bg-slate-50 active:scale-[0.97] shadow-[0_1px_1px_rgba(15,23,42,0.04)] transition-all"
+                              className="inline-flex items-center gap-1 rounded-md bg-white border border-slate-200 text-slate-700 px-2 h-7 font-label text-[11px] font-semibold hover:bg-slate-50 active:scale-[0.97] shadow-[0_1px_1px_rgba(15,23,42,0.04)] disabled:opacity-60 transition-all"
                             >
-                              <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                              <span
+                                className={`material-symbols-outlined text-[13px] ${
+                                  regeneratingId === acc.id ? 'animate-spin' : ''
+                                }`}
+                                aria-hidden="true"
+                              >
                                 refresh
                               </span>
-                              <span>New PIN</span>
+                              <span>{regeneratingId === acc.id ? 'Updating...' : 'New PIN'}</span>
                             </button>
                             <button
                               type="button"

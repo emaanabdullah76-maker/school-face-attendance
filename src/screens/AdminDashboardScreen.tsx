@@ -7,6 +7,7 @@ import { StudentAvatar } from '../components/StudentAvatar';
 import { StudentFormModal } from '../components/StudentFormModal';
 import { SupabasePermissionBanner } from '../components/SupabasePermissionBanner';
 import { useAttendance } from '../context/AttendanceContext';
+import { extractErrorMessage } from '../lib/authClient';
 import { downloadDailyAttendancePdf } from '../lib/pdfReport';
 import { AttendanceStatus, StudentRecord } from '../types/attendance';
 
@@ -75,6 +76,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
   const [editingStudent, setEditingStudent] = useState<StudentRecord | null>(null);
   const [studentPendingDelete, setStudentPendingDelete] = useState<StudentRecord | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [updatingStudentId, setUpdatingStudentId] = useState<string | null>(null);
   const [exportedPdf, setExportedPdf] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -109,7 +111,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
       const matchesGrade =
         gradeFilter === 'all' ||
         student.grade.toLowerCase() === gradeFilter.toLowerCase() ||
-        student.rawGradeLabel.toLowerCase().includes(gradeFilter.toLowerCase());
+        student.rawGradeLabel.toLowerCase() === gradeFilter.toLowerCase();
       return matchesName && matchesGrade;
     });
   }, [students, searchQuery, gradeFilter]);
@@ -119,22 +121,29 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
   }
 
   const handleDownloadPdf = () => {
-    downloadDailyAttendancePdf(filteredStudents, currentTime);
-    setExportedPdf(true);
-    window.setTimeout(() => setExportedPdf(false), 1800);
+    setActionError(null);
+    try {
+      downloadDailyAttendancePdf(filteredStudents, currentTime);
+      setExportedPdf(true);
+      window.setTimeout(() => setExportedPdf(false), 1800);
+    } catch (err) {
+      setActionError(extractErrorMessage(err, 'Unable to generate Daily PDF report.'));
+    }
   };
 
   const cycleStatus = async (student: StudentRecord) => {
+    if (updatingStudentId === student.id) return;
     setActionError(null);
-    const order: AttendanceStatus[] = ['present', 'no_afternoon', 'absent'];
+    const order: AttendanceStatus[] = ['absent', 'no_afternoon', 'present'];
     const currentIdx = order.indexOf(student.status);
     const nextStatus = order[(currentIdx + 1) % order.length];
+    setUpdatingStudentId(student.id);
     try {
       await setStudentStatus(student.id, nextStatus);
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : 'Unable to update student attendance status.',
-      );
+      setActionError(extractErrorMessage(err, 'Unable to update student attendance status.'));
+    } finally {
+      setUpdatingStudentId((curr) => (curr === student.id ? null : curr));
     }
   };
 
@@ -146,7 +155,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
       await removeStudent(studentPendingDelete.id);
       setStudentPendingDelete(null);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Unable to remove student.');
+      setActionError(extractErrorMessage(err, 'Unable to remove student.'));
     } finally {
       setIsDeleting(false);
     }
@@ -161,10 +170,10 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
           <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="font-title text-lg sm:text-xl font-bold text-slate-950 leading-tight truncate">
-                Emaan Attendance sys Admin
+                Admin Dashboard
               </h1>
               {isPrimaryAdmin && (
-                <span className="inline-flex items-center rounded-md bg-indigo-600 text-white px-2 py-0.5 font-label text-[10px] font-semibold shrink-0">
+                <span className="inline-flex items-center rounded-md bg-blue-600 text-white px-2 py-0.5 font-label text-[10px] font-semibold shrink-0">
                   Primary Admin
                 </span>
               )}
@@ -183,10 +192,10 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
               refreshData();
             }}
             aria-label="Refresh attendance data"
-            className="inline-flex items-center justify-center gap-1 rounded-md bg-white border border-slate-200 text-slate-700 px-2.5 h-7 font-label text-[11px] font-semibold tracking-tight shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-slate-50 active:scale-[0.97] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 px-3 h-8 font-label text-xs font-semibold tracking-tight shadow-xs hover:bg-slate-50 active:scale-[0.97] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 shrink-0"
           >
             <span
-              className={`material-symbols-outlined text-[13px] ${isLoading ? 'animate-spin' : ''}`}
+              className={`material-symbols-outlined text-[15px] ${isLoading ? 'animate-spin' : ''}`}
               aria-hidden="true"
             >
               refresh
@@ -198,9 +207,9 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
             type="button"
             onClick={onOpenMenu}
             aria-label="Open navigation menu"
-            className="md:hidden inline-flex items-center justify-center w-7 h-7 rounded-md bg-white border border-slate-200 text-slate-700 shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-slate-50 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 shrink-0"
+            className="md:hidden inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-700 shadow-xs hover:bg-slate-50 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 shrink-0"
           >
-            <span className="material-symbols-outlined text-[16px]">menu</span>
+            <span className="material-symbols-outlined text-[18px]">menu</span>
           </button>
         </div>
       </header>
@@ -265,7 +274,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
               className="rounded-xl bg-white border border-slate-200 p-3 shadow-sm flex flex-col justify-between gap-2 animate-pulse"
             >
               <div className="h-3 w-20 rounded bg-slate-200" />
-              <div className="h-6 w-12 rounded bg-indigo-100/90" />
+              <div className="h-6 w-12 rounded bg-blue-100/90" />
             </div>
           ))
         ) : (
@@ -325,7 +334,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
               onChange={(e) => setSearchQuery(e.target.value)}
               aria-label="Search students by name or ID"
               placeholder="Search student name or ID..."
-              className="w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-1.5 font-body text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 h-9"
+              className="w-full rounded-xl border border-slate-300 bg-white pl-9 pr-3 py-2 font-body text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 h-10"
             />
           </div>
 
@@ -333,7 +342,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
             value={gradeFilter}
             onChange={(e) => setGradeFilter(e.target.value)}
             aria-label="Filter by grade"
-            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-body text-xs sm:text-sm font-medium text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 h-9"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-body text-sm font-medium text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 h-10"
           >
             <option value="all">All Grades</option>
             {gradeOptions.map((g) => (
@@ -345,66 +354,62 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
         </div>
 
         {/* Primary & Secondary Admin Controls */}
-        <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={() => {
-                setEditingStudent(null);
-                setStudentModalOpen(true);
-              }}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 border border-indigo-700/80 text-white px-3 h-8 font-label text-xs font-semibold tracking-tight shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(15,23,42,0.12)] hover:bg-indigo-700 active:scale-[0.98] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
-            >
-              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-                person_add
-              </span>
-              <span>Add Student</span>
-            </button>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              setEditingStudent(null);
+              setStudentModalOpen(true);
+            }}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 border border-blue-700/80 text-white px-3 h-10 font-label text-xs sm:text-sm font-semibold tracking-tight shadow-xs hover:bg-blue-700 active:scale-[0.98] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+          >
+            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+              person_add
+            </span>
+            <span className="truncate">Add Student</span>
+          </button>
 
-            <button
-              type="button"
-              onClick={() => setStaffModalOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 px-3 h-8 font-label text-xs font-semibold tracking-tight hover:bg-indigo-100/80 active:scale-[0.98] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
-            >
-              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-                vpn_key
+          <button
+            type="button"
+            onClick={() => setStaffModalOpen(true)}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 px-3 h-10 font-label text-xs sm:text-sm font-semibold tracking-tight hover:bg-blue-100/80 active:scale-[0.98] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+          >
+            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+              vpn_key
+            </span>
+            <span className="truncate">Members &amp; Keys</span>
+            {isPrimaryAdmin && pendingAdminRequestCount > 0 && (
+              <span className="inline-flex items-center justify-center rounded bg-amber-500 text-white px-1 min-w-[16px] h-[16px] font-label text-[10px] font-bold tabular-nums">
+                {pendingAdminRequestCount}
               </span>
-              <span>Members &amp; Keys</span>
-              {isPrimaryAdmin && pendingAdminRequestCount > 0 && (
-                <span className="inline-flex items-center justify-center rounded bg-amber-500 text-white px-1 min-w-[16px] h-[16px] font-label text-[10px] font-bold tabular-nums">
-                  {pendingAdminRequestCount}
-                </span>
-              )}
-            </button>
-          </div>
+            )}
+          </button>
 
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setAddClassOpen(true)}
-              className="inline-flex items-center justify-center gap-1 rounded-md border border-slate-200 bg-white text-slate-700 px-2.5 h-7 font-label text-[11px] font-semibold tracking-tight shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-slate-50 active:scale-[0.97] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
-            >
-              <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
-                add
-              </span>
-              <span>Add Grade</span>
-            </button>
+          <button
+            type="button"
+            onClick={() => setAddClassOpen(true)}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 px-3 h-10 font-label text-xs sm:text-sm font-semibold tracking-tight shadow-xs hover:bg-slate-50 active:scale-[0.98] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+          >
+            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+              add
+            </span>
+            <span className="truncate">Add Grade</span>
+          </button>
 
-            <button
-              type="button"
-              onClick={handleDownloadPdf}
-              className={`inline-flex items-center justify-center gap-1 rounded-md px-2.5 h-7 font-label text-[11px] font-semibold tracking-tight transition-all active:scale-[0.97] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
-                exportedPdf
-                  ? 'bg-emerald-600 border border-emerald-700 text-white'
-                  : 'bg-slate-900 border border-slate-950 text-white hover:bg-slate-800'
-              }`}
-            >
-              <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
-                {exportedPdf ? 'check' : 'picture_as_pdf'}
-              </span>
-              <span>{exportedPdf ? 'PDF Saved' : 'Daily PDF'}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 h-10 font-label text-xs sm:text-sm font-semibold tracking-tight transition-all active:scale-[0.98] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+              exportedPdf
+                ? 'bg-emerald-600 border border-emerald-700 text-white'
+                : 'bg-slate-900 border border-slate-950 text-white hover:bg-slate-800'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+              {exportedPdf ? 'check' : 'picture_as_pdf'}
+            </span>
+            <span className="truncate">{exportedPdf ? 'PDF Saved' : 'Daily PDF'}</span>
+          </button>
         </div>
       </section>
 
@@ -434,7 +439,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
                     <div className="h-2.5 w-44 max-w-full rounded bg-slate-100" />
                   </div>
                 </div>
-                <div className="h-6 w-20 rounded-md bg-indigo-100/80 shrink-0" />
+                <div className="h-7 w-20 rounded-lg bg-blue-100/80 shrink-0" />
               </div>
             ))}
           </div>
@@ -455,7 +460,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
                   setSearchQuery('');
                   setGradeFilter('all');
                 }}
-                className="rounded-md bg-white text-indigo-700 border border-indigo-200 px-2.5 h-7 font-label text-xs font-semibold hover:bg-indigo-50 active:scale-[0.97] transition-all"
+                className="rounded-xl bg-white text-blue-700 border border-blue-200 px-4 h-10 font-label text-sm font-semibold hover:bg-blue-50 active:scale-[0.98] transition-all"
               >
                 Clear Filters
               </button>
@@ -514,17 +519,18 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1 self-start sm:self-center shrink-0">
+                  <div className="flex items-center gap-1.5 self-start sm:self-center shrink-0">
                     <button
                       type="button"
+                      disabled={updatingStudentId === student.id}
                       onClick={() => cycleStatus(student)}
                       title="Tap to cycle daily status"
-                      className={`inline-flex items-center justify-center gap-1 rounded-md px-2 h-6 font-label text-[10px] font-semibold tracking-tight transition-all hover:opacity-90 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 whitespace-nowrap ${badge.classes}`}
+                      className={`inline-flex items-center justify-center gap-1 rounded-lg px-2.5 h-8 font-label text-xs font-semibold tracking-tight transition-all hover:opacity-90 active:scale-[0.97] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 whitespace-nowrap ${badge.classes}`}
                     >
-                      <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+                      <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                         {badge.icon}
                       </span>
-                      <span>{badge.label}</span>
+                      <span>{updatingStudentId === student.id ? 'Saving...' : badge.label}</span>
                     </button>
 
                     <button
@@ -535,9 +541,9 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
                       }}
                       aria-label={`Edit ${student.name}`}
                       title="Edit student"
-                      className="w-6 h-6 rounded-md bg-white border border-slate-200 text-slate-600 shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-slate-50 hover:text-slate-900 active:scale-[0.96] inline-flex items-center justify-center transition-all"
+                      className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-600 shadow-xs hover:bg-slate-50 hover:text-slate-900 active:scale-[0.96] inline-flex items-center justify-center transition-all"
                     >
-                      <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                      <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                         edit
                       </span>
                     </button>
@@ -547,9 +553,9 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
                       onClick={() => setStudentPendingDelete(student)}
                       aria-label={`Remove ${student.name}`}
                       title="Remove student"
-                      className="w-6 h-6 rounded-md bg-white border border-red-200 text-red-600 shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-red-50 active:scale-[0.96] inline-flex items-center justify-center transition-all"
+                      className="w-8 h-8 rounded-lg bg-white border border-red-200 text-red-600 shadow-xs hover:bg-red-50 active:scale-[0.96] inline-flex items-center justify-center transition-all"
                     >
-                      <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                      <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
                         delete
                       </span>
                     </button>
@@ -572,7 +578,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
         }}
       />
 
-      {/* Apple-Style In-App Confirmation Dialog for Student Deletion */}
+      {/* In-App Confirmation Dialog for Student Deletion */}
       {studentPendingDelete && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
@@ -599,12 +605,12 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
                 This permanently removes their profile ({studentPendingDelete.studentCode}), 3D face embeddings, and attendance logs from Supabase.
               </p>
             </div>
-            <div className="flex items-center justify-end gap-2 pt-1">
+            <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="button"
                 disabled={isDeleting}
                 onClick={() => setStudentPendingDelete(null)}
-                className="flex-1 rounded-md border border-slate-200 bg-white text-slate-700 h-8 font-label text-xs font-semibold hover:bg-slate-50 active:scale-[0.97] transition-all"
+                className="rounded-xl border border-slate-200 bg-white text-slate-700 px-4 h-10 font-label text-sm font-semibold hover:bg-slate-50 active:scale-[0.98] transition-all"
               >
                 Cancel
               </button>
@@ -612,7 +618,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ onOp
                 type="button"
                 disabled={isDeleting}
                 onClick={handleConfirmDelete}
-                className="flex-1 rounded-md bg-red-600 border border-red-700 text-white h-8 font-label text-xs font-semibold hover:bg-red-700 active:scale-[0.97] transition-all disabled:opacity-60"
+                className="rounded-xl bg-red-600 border border-red-700 text-white px-4 h-10 font-label text-sm font-semibold hover:bg-red-700 active:scale-[0.98] transition-all disabled:opacity-60"
               >
                 {isDeleting ? 'Removing...' : 'Remove'}
               </button>

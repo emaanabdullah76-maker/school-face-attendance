@@ -283,6 +283,6 @@ export function downloadDailyAttendancePdf(
     });
   }
 
-  const dateSlug = reportDate.toISOString().slice(0, 10);
+  const dateSlug = reportDate.toLocaleDateString('en-CA');
   doc.save(`emaan-attendance-sys-${dateSlug}.pdf`);
 }

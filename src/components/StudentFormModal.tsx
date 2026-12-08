@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAttendance } from '../context/AttendanceContext';
+import { extractErrorMessage } from '../lib/authClient';
 import { StudentRecord } from '../types/attendance';
 
 interface StudentFormModalProps {
@@ -64,7 +65,7 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({ open, studen
       }
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save student changes.');
+      setError(extractErrorMessage(err, 'Unable to save student changes.'));
     } finally {
       setIsSaving(false);
     }
@@ -106,9 +107,9 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({ open, studen
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="w-7 h-7 rounded-md bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 active:scale-[0.97] inline-flex items-center justify-center shadow-[0_1px_1px_rgba(15,23,42,0.04)] transition-all shrink-0"
+            className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 active:scale-[0.97] inline-flex items-center justify-center shadow-xs transition-all shrink-0"
           >
-            <span className="material-symbols-outlined text-[15px]">close</span>
+            <span className="material-symbols-outlined text-[18px]">close</span>
           </button>
         </div>
 
@@ -132,7 +133,7 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({ open, studen
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="Enter student full name"
-              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-body text-base text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 min-h-[46px]"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-body text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 min-h-[44px]"
             />
           </div>
 
@@ -146,7 +147,7 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({ open, studen
               value={studentCode}
               onChange={(e) => setStudentCode(e.target.value)}
               placeholder="e.g. EMN-2026-104"
-              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-body text-base text-slate-900 tabular-nums placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 min-h-[46px]"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-body text-base text-slate-900 tabular-nums placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 min-h-[44px]"
             />
           </div>
 
@@ -158,7 +159,7 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({ open, studen
               id="modal-student-grade"
               value={gradeSection}
               onChange={(e) => setGradeSection(e.target.value)}
-              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-body text-base text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 min-h-[46px]"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-body text-base text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 min-h-[44px]"
             >
               {classes.map((cls) => (
                 <option key={cls.id} value={cls.label}>
@@ -171,32 +172,32 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({ open, studen
             </select>
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-1">
+          <div className="flex flex-col gap-2 pt-1">
             <button
               type="button"
               onClick={handleOpen3dScan}
-              className="inline-flex items-center justify-center gap-1 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-700 px-2.5 h-7 font-label text-[11px] font-semibold hover:bg-indigo-100/80 active:scale-[0.97] shadow-[0_1px_1px_rgba(15,23,42,0.04)] transition-all whitespace-nowrap"
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 px-4 h-10 font-label text-sm font-semibold hover:bg-blue-100/80 active:scale-[0.98] transition-all whitespace-nowrap"
             >
-              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 face_retouching_natural
               </span>
               <span>{student?.faceEnrolled ? 'Re-scan 3D Face' : 'Scan 3D Face'}</span>
             </button>
 
-            <div className="flex items-center gap-1.5">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-md border border-slate-200 bg-white text-slate-700 px-3 h-8 font-label text-xs font-semibold hover:bg-slate-50 active:scale-[0.97] shadow-[0_1px_1px_rgba(15,23,42,0.04)] transition-all"
+                className="rounded-xl border border-slate-200 bg-white text-slate-700 px-4 h-10 font-label text-sm font-semibold hover:bg-slate-50 active:scale-[0.98] shadow-xs transition-all"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={isSaving}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-indigo-700/80 bg-indigo-600 text-white px-3.5 h-8 font-label text-xs font-semibold tracking-tight shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(15,23,42,0.12)] hover:bg-indigo-500 active:scale-[0.98] transition-all disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-blue-700/80 bg-blue-600 text-white px-4 h-10 font-label text-sm font-semibold tracking-tight shadow-xs hover:bg-blue-700 active:scale-[0.98] transition-all disabled:opacity-60"
               >
-                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   check
                 </span>
                 <span>{isSaving ? 'Saving...' : isEditing ? 'Save Changes' : 'Add Student'}</span>

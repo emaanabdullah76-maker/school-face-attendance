@@ -14,6 +14,23 @@ async function startServer(): Promise<void> {
   app.use(express.json({ limit: '64kb' }));
 
   app.use(createAuthRouter());
+  app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const errObj =
+      typeof err === 'object' && err !== null ? (err as { status?: number; statusCode?: number }) : {};
+    const statusCode =
+      typeof errObj.status === 'number'
+        ? errObj.status
+        : typeof errObj.statusCode === 'number'
+          ? errObj.statusCode
+          : 500;
+    const message =
+      err instanceof Error
+        ? err.message
+        : typeof err === 'string'
+          ? err
+          : 'Internal server error.';
+    res.status(statusCode >= 400 && statusCode < 600 ? statusCode : 500).json({ error: message });
+  });
 
   const isProduction = process.env.NODE_ENV === 'production';
   if (!isProduction) {

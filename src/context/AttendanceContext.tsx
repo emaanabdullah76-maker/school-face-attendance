@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { supabase } from '../lib/supabase';
 import {
   addClassToSupabase,
   AngleEmbedding,
@@ -424,16 +425,26 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     syncFacesCache();
   }, [authUser, runDbConnectionTest, refreshData, syncFacesCache]);
 
-  // Cross-device sync: while Gate Kiosk is open & user signed in, auto-refresh every 30s
+  // Cross-device sync: Supabase Realtime + 15s background refresh while signed in
   useEffect(() => {
-    if (!authUser || activeScreen !== 'kiosk') return;
+    if (!authUser) return;
 
+    let debounceTimer: number | null = null;
     const syncNow = () => {
       void syncFacesCache({ silent: true });
       void refreshData({ silent: true });
     };
+    const scheduleSync = () => {
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+      }
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        syncNow();
+      }, 350);
+    };
 
-    const intervalId = window.setInterval(syncNow, 30000);
+    const intervalId = window.setInterval(syncNow, 15000);
     const onVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
         syncNow();
@@ -442,12 +453,35 @@ export const AttendanceProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     window.addEventListener('focus', onVisibilityOrFocus);
     document.addEventListener('visibilitychange', onVisibilityOrFocus);
 
+    const channel = supabase
+      .channel('emaan-cross-device-sync')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'students' },
+        scheduleSync,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'face_embeddings' },
+        scheduleSync,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'attendance_logs' },
+        scheduleSync,
+      )
+      .subscribe();
+
     return () => {
+      if (debounceTimer !== null) {
+        window.clearTimeout(debounceTimer);
+      }
       window.clearInterval(intervalId);
       window.removeEventListener('focus', onVisibilityOrFocus);
       document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+      void supabase.removeChannel(channel);
     };
-  }, [authUser, activeScreen, syncFacesCache, refreshData]);
+  }, [authUser, syncFacesCache, refreshData]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {

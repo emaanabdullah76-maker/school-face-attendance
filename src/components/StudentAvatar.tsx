@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 interface StudentAvatarProps {
   name: string;
@@ -21,6 +21,11 @@ export const StudentAvatar: React.FC<StudentAvatarProps> = ({
   borderClass = 'border border-slate-200',
 }) => {
   const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [avatarUrl]);
+
   const showImage = Boolean(avatarUrl) && !hasError;
 
   return (

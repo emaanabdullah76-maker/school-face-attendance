@@ -154,9 +154,9 @@ export const CameraFeedVisual: React.FC<CameraFeedVisualProps> = ({
             e.stopPropagation();
             onEnableRequest?.();
           }}
-          className="absolute inset-0 w-full h-full flex flex-col items-center justify-center gap-3 bg-slate-100 text-slate-800 p-6 text-center hover:bg-slate-200/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-600"
+          className="absolute inset-0 w-full h-full flex flex-col items-center justify-center gap-3 bg-slate-100 text-slate-800 p-6 text-center hover:bg-slate-200/70 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
         >
-          <div className="w-14 h-14 rounded-2xl bg-white border border-slate-200 text-indigo-700 shadow-sm flex items-center justify-center shrink-0">
+          <div className="w-14 h-14 rounded-2xl bg-white border border-slate-200 text-blue-600 shadow-sm flex items-center justify-center shrink-0">
             <span className="material-symbols-outlined text-[26px]" aria-hidden="true">
               videocam_off
             </span>
@@ -183,31 +183,31 @@ export const CameraFeedVisual: React.FC<CameraFeedVisualProps> = ({
             <div
               className={`${
                 compact ? 'w-16 h-16' : 'w-24 h-24'
-              } rounded-full border-2 border-dashed border-indigo-300 bg-indigo-100/70 flex items-center justify-center`}
+              } rounded-full border-2 border-dashed border-blue-300 bg-blue-100/70 flex items-center justify-center`}
             >
-              <span className="material-symbols-outlined text-[28px] text-indigo-700">
+              <span className="material-symbols-outlined text-[28px] text-blue-600">
                 face
               </span>
             </div>
             {!compact && (
               <div className="flex flex-col items-center gap-1.5">
                 <div className="h-2.5 w-32 rounded-full bg-slate-200" />
-                <div className="h-2 w-20 rounded-full bg-indigo-200/80" />
+                <div className="h-2 w-20 rounded-full bg-blue-200/80" />
               </div>
             )}
           </div>
 
           <div
-            className={`relative z-10 inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/95 border border-indigo-200 shadow-sm ${
+            className={`relative z-10 inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/95 border border-blue-200 shadow-sm ${
               compact ? 'px-2.5 py-1.5' : 'px-3.5 py-2'
             }`}
           >
             <span
-              className="inline-block w-2 h-2 rounded-full bg-indigo-600 animate-ping shrink-0"
+              className="inline-block w-2 h-2 rounded-full bg-blue-600 animate-ping shrink-0"
               aria-hidden="true"
             />
             <span
-              className={`font-label font-semibold text-indigo-950 ${
+              className={`font-label font-semibold text-blue-950 ${
                 compact ? 'text-[11px] leading-tight' : 'text-xs'
               }`}
             >
@@ -241,9 +241,9 @@ export const CameraFeedVisual: React.FC<CameraFeedVisualProps> = ({
               e.stopPropagation();
               setRetryCount((c) => c + 1);
             }}
-            className="inline-flex items-center justify-center gap-1.5 rounded-md border border-indigo-700/80 bg-indigo-600 text-white px-3 h-8 font-label text-xs font-semibold tracking-tight shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(15,23,42,0.2)] hover:bg-indigo-500 active:scale-[0.97] transition-all"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-blue-700/80 bg-blue-600 text-white px-4 h-10 font-label text-sm font-semibold tracking-tight shadow-xs hover:bg-blue-700 active:scale-[0.98] transition-all"
           >
-            <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
               refresh
             </span>
             <span>Retry Camera</span>

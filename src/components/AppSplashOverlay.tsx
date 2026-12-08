@@ -87,10 +87,10 @@ export const AppSplashOverlay: React.FC = () => {
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      {/* Subtle light-slate & deep-indigo radial backdrop */}
+      {/* Subtle light-slate & deep-blue radial backdrop */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(79,70,229,0.10),_transparent_58%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(37,99,235,0.10),_transparent_58%)]"
       />
 
       <div className="relative z-10 w-full max-w-sm rounded-3xl bg-white border border-slate-200/90 shadow-xl px-7 py-8 flex flex-col items-center text-center gap-6">
@@ -114,7 +114,7 @@ export const AppSplashOverlay: React.FC = () => {
               cy="56"
               r={ringRadius}
               fill="none"
-              stroke={stage === 'ready' ? '#16A34A' : '#4338CA'}
+              stroke={stage === 'ready' ? '#16A34A' : '#2563EB'}
               strokeWidth="6"
               strokeLinecap="round"
               strokeDasharray={ringCircumference}
@@ -123,7 +123,7 @@ export const AppSplashOverlay: React.FC = () => {
             />
           </svg>
 
-          <div className="w-16 h-16 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shadow-sm">
+          <div className="w-16 h-16 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center shadow-sm">
             <OakridgeShieldLogo size="md" />
           </div>
         </div>
@@ -143,7 +143,7 @@ export const AppSplashOverlay: React.FC = () => {
           <div className="w-full h-2.5 rounded-full bg-slate-100 border border-slate-200/80 overflow-hidden">
             <div
               className={`h-full rounded-full transition-all duration-500 ease-out ${
-                stage === 'ready' ? 'bg-emerald-600' : 'bg-indigo-700'
+                stage === 'ready' ? 'bg-emerald-600' : 'bg-blue-600'
               }`}
               style={{ width: `${progressPct}%` }}
             />
@@ -152,12 +152,12 @@ export const AppSplashOverlay: React.FC = () => {
           <div className="flex items-center justify-between gap-2 text-xs font-label">
             <span
               className={`inline-flex items-center gap-1.5 font-semibold ${
-                stage === 'ready' ? 'text-emerald-700' : 'text-indigo-800'
+                stage === 'ready' ? 'text-emerald-700' : 'text-blue-700'
               }`}
             >
               <span
                 className={`inline-block w-2 h-2 rounded-full ${
-                  stage === 'ready' ? 'bg-emerald-600' : 'bg-indigo-600 animate-pulse'
+                  stage === 'ready' ? 'bg-emerald-600' : 'bg-blue-600 animate-pulse'
                 }`}
                 aria-hidden="true"
               />
@@ -173,7 +173,7 @@ export const AppSplashOverlay: React.FC = () => {
             className={`rounded-xl px-3 py-2 flex items-center justify-center gap-1.5 font-label text-xs font-semibold ${
               stage !== 'engine'
                 ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                : 'bg-indigo-50 text-indigo-800 border border-indigo-200'
+                : 'bg-blue-50 text-blue-800 border border-blue-200'
             }`}
           >
             <span
@@ -192,7 +192,7 @@ export const AppSplashOverlay: React.FC = () => {
               stage === 'ready'
                 ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                 : stage === 'database'
-                  ? 'bg-indigo-50 text-indigo-800 border border-indigo-200'
+                  ? 'bg-blue-50 text-blue-800 border border-blue-200'
                   : 'bg-slate-100 text-slate-500 border border-slate-200'
             }`}
           >

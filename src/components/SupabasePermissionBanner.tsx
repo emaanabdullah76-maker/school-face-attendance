@@ -54,13 +54,13 @@ export const SupabasePermissionBanner: React.FC = () => {
         {SUPABASE_ANON_GRANT_SQL}
       </pre>
 
-      <div className="flex items-center justify-end gap-1.5 flex-wrap">
+      <div className="flex items-center justify-end gap-2 flex-wrap">
         <button
           type="button"
           onClick={handleCopySql}
-          className="inline-flex items-center justify-center gap-1 rounded-md bg-white text-slate-800 border border-slate-200 px-2.5 h-7 font-label text-[11px] font-semibold shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-slate-50 active:scale-[0.97] transition-all"
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white text-slate-800 border border-slate-200 px-4 h-10 font-label text-sm font-semibold shadow-xs hover:bg-slate-50 active:scale-[0.98] transition-all"
         >
-          <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
             {copied ? 'check' : 'content_copy'}
           </span>
           <span>{copied ? 'SQL Copied' : 'Copy SQL'}</span>
@@ -70,9 +70,9 @@ export const SupabasePermissionBanner: React.FC = () => {
           type="button"
           disabled={dbConnectionStatus.checking}
           onClick={handleRetry}
-          className="inline-flex items-center justify-center gap-1 rounded-md border border-indigo-700/80 bg-indigo-600 text-white px-2.5 h-7 font-label text-[11px] font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(15,23,42,0.12)] hover:bg-indigo-500 active:scale-[0.97] transition-all disabled:opacity-60"
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-blue-700/80 bg-blue-600 text-white px-4 h-10 font-label text-sm font-semibold shadow-xs hover:bg-blue-700 active:scale-[0.98] transition-all disabled:opacity-60"
         >
-          <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
             refresh
           </span>
           <span>{dbConnectionStatus.checking ? 'Checking...' : 'Retry Connection'}</span>

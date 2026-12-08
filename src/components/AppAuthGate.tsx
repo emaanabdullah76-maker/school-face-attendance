@@ -178,9 +178,9 @@ export const AppAuthGate: React.FC = () => {
                   setCopiedSql(false);
                 }
               }}
-              className="inline-flex items-center justify-center gap-1 rounded-md bg-white border border-slate-200 text-slate-800 px-3 h-8 font-label text-xs font-semibold shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-slate-50 active:scale-[0.97] transition-all"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 px-4 h-10 font-label text-sm font-semibold shadow-xs hover:bg-slate-50 active:scale-[0.98] transition-all"
             >
-              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 {copiedSql ? 'check' : 'content_copy'}
               </span>
               <span>{copiedSql ? 'SQL Copied' : 'Copy SQL'}</span>
@@ -194,9 +194,9 @@ export const AppAuthGate: React.FC = () => {
                 await refreshAuthStatus();
                 setRetryingSql(false);
               }}
-              className="inline-flex items-center justify-center gap-1 rounded-md border border-indigo-700/80 bg-indigo-600 text-white px-3 h-8 font-label text-xs font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(15,23,42,0.12)] hover:bg-indigo-700 active:scale-[0.97] transition-all disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-blue-700/80 bg-blue-600 text-white px-4 h-10 font-label text-sm font-semibold shadow-xs hover:bg-blue-700 active:scale-[0.98] transition-all disabled:opacity-60"
             >
-              <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 refresh
               </span>
               <span>{retryingSql ? 'Checking...' : 'Retry Connection'}</span>
@@ -223,28 +223,28 @@ export const AppAuthGate: React.FC = () => {
           <div
             role="tablist"
             aria-label="Choose action"
-            className="grid grid-cols-2 items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200/90 gap-0.5"
+            className="grid grid-cols-2 items-center p-1 rounded-xl bg-slate-100 border border-slate-200/90 gap-1"
           >
             <button
               type="button"
               role="tab"
               aria-selected={firstLoadTab === 'member'}
               onClick={() => handleSelectFirstLoadTab('member')}
-              className={`inline-flex items-center justify-center gap-1 rounded-md px-2 h-8 font-label text-[11px] sm:text-xs font-semibold tracking-tight transition-all duration-150 whitespace-nowrap active:scale-[0.98] ${
+              className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 h-9 font-label text-xs sm:text-sm font-semibold tracking-tight transition-all duration-150 min-w-0 active:scale-[0.98] ${
                 firstLoadTab === 'member'
-                  ? 'bg-white text-slate-950 border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                  ? 'bg-white text-slate-950 border border-slate-200/70 shadow-xs'
                   : 'text-slate-600 border border-transparent hover:text-slate-900'
               }`}
             >
               <span
-                className={`material-symbols-outlined text-[14px] shrink-0 ${
+                className={`material-symbols-outlined text-[15px] shrink-0 ${
                   firstLoadTab === 'member' ? 'text-emerald-600' : 'text-slate-500'
                 }`}
                 aria-hidden="true"
               >
                 school
               </span>
-              <span>Login as Member</span>
+              <span className="truncate">Member Sign In</span>
             </button>
 
             <button
@@ -252,49 +252,49 @@ export const AppAuthGate: React.FC = () => {
               role="tab"
               aria-selected={firstLoadTab === 'create_admin'}
               onClick={() => handleSelectFirstLoadTab('create_admin')}
-              className={`inline-flex items-center justify-center gap-1 rounded-md px-2 h-8 font-label text-[11px] sm:text-xs font-semibold tracking-tight transition-all duration-150 whitespace-nowrap active:scale-[0.98] ${
+              className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 h-9 font-label text-xs sm:text-sm font-semibold tracking-tight transition-all duration-150 min-w-0 active:scale-[0.98] ${
                 firstLoadTab === 'create_admin'
-                  ? 'bg-white text-slate-950 border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                  ? 'bg-white text-slate-950 border border-slate-200/70 shadow-xs'
                   : 'text-slate-600 border border-transparent hover:text-slate-900'
               }`}
             >
               <span
-                className={`material-symbols-outlined text-[14px] shrink-0 ${
-                  firstLoadTab === 'create_admin' ? 'text-indigo-600' : 'text-slate-500'
+                className={`material-symbols-outlined text-[15px] shrink-0 ${
+                  firstLoadTab === 'create_admin' ? 'text-blue-600' : 'text-slate-500'
                 }`}
                 aria-hidden="true"
               >
                 verified_user
               </span>
-              <span>Create Admin Account</span>
+              <span className="truncate">Create Admin</span>
             </button>
           </div>
         ) : (
           <div
             role="tablist"
             aria-label="Choose sign in role"
-            className="grid grid-cols-2 items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200/90 gap-0.5"
+            className="grid grid-cols-2 items-center p-1 rounded-xl bg-slate-100 border border-slate-200/90 gap-1"
           >
             <button
               type="button"
               role="tab"
               aria-selected={loginMode === 'member'}
               onClick={() => handleSwitchMode('member')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 h-8 font-label text-xs font-semibold tracking-tight transition-all duration-150 whitespace-nowrap active:scale-[0.98] ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 h-9 font-label text-xs sm:text-sm font-semibold tracking-tight transition-all duration-150 min-w-0 active:scale-[0.98] ${
                 loginMode === 'member'
-                  ? 'bg-white text-slate-950 border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                  ? 'bg-white text-slate-950 border border-slate-200/70 shadow-xs'
                   : 'text-slate-600 border border-transparent hover:text-slate-900'
               }`}
             >
               <span
-                className={`material-symbols-outlined text-[15px] ${
+                className={`material-symbols-outlined text-[15px] shrink-0 ${
                   loginMode === 'member' ? 'text-emerald-600' : 'text-slate-500'
                 }`}
                 aria-hidden="true"
               >
                 school
               </span>
-              <span>Login as Member</span>
+              <span className="truncate">Login as Member</span>
             </button>
 
             <button
@@ -302,21 +302,21 @@ export const AppAuthGate: React.FC = () => {
               role="tab"
               aria-selected={loginMode === 'admin'}
               onClick={() => handleSwitchMode('admin')}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 h-8 font-label text-xs font-semibold tracking-tight transition-all duration-150 whitespace-nowrap active:scale-[0.98] ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 h-9 font-label text-xs sm:text-sm font-semibold tracking-tight transition-all duration-150 min-w-0 active:scale-[0.98] ${
                 loginMode === 'admin'
-                  ? 'bg-white text-slate-950 border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                  ? 'bg-white text-slate-950 border border-slate-200/70 shadow-xs'
                   : 'text-slate-600 border border-transparent hover:text-slate-900'
               }`}
             >
               <span
-                className={`material-symbols-outlined text-[15px] ${
-                  loginMode === 'admin' ? 'text-indigo-600' : 'text-slate-500'
+                className={`material-symbols-outlined text-[15px] shrink-0 ${
+                  loginMode === 'admin' ? 'text-blue-600' : 'text-slate-500'
                 }`}
                 aria-hidden="true"
               >
                 admin_panel_settings
               </span>
-              <span>Login as Admin</span>
+              <span className="truncate">Login as Admin</span>
             </button>
           </div>
         )}
@@ -324,7 +324,7 @@ export const AppAuthGate: React.FC = () => {
         {error && (
           <div
             role="alert"
-            className="rounded-2xl bg-red-50 border border-red-200 text-red-800 px-4 py-3 font-body text-xs sm:text-sm"
+            className="rounded-xl bg-red-50 border border-red-200 text-red-800 px-4 py-3 font-body text-xs sm:text-sm"
           >
             {error}
           </div>
@@ -346,7 +346,7 @@ export const AppAuthGate: React.FC = () => {
                   resetMessages();
                 }}
                 placeholder="Enter your name"
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 font-body text-base text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 min-h-[46px]"
+                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 font-body text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 min-h-[44px]"
               />
             </div>
           )}
@@ -376,15 +376,15 @@ export const AppAuthGate: React.FC = () => {
                       ? 'Enter member password'
                       : 'Enter admin password'
                 }
-                className="w-full rounded-xl border border-slate-300 bg-white pl-4 pr-11 py-2.5 font-body text-base text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 min-h-[46px]"
+                className="w-full rounded-xl border border-slate-300 bg-white pl-4 pr-11 py-2.5 font-body text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 min-h-[44px]"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
               >
-                <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   {showPassword ? 'visibility_off' : 'visibility'}
                 </span>
               </button>
@@ -406,7 +406,7 @@ export const AppAuthGate: React.FC = () => {
                   resetMessages();
                 }}
                 placeholder="Re-enter password"
-                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 font-body text-base text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 min-h-[46px]"
+                className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 font-body text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 min-h-[44px]"
               />
             </div>
           )}
@@ -428,23 +428,23 @@ export const AppAuthGate: React.FC = () => {
                 resetMessages();
               }}
               placeholder="••••"
-              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 font-display text-xl tracking-[0.45em] text-center text-slate-900 placeholder:text-slate-400 placeholder:tracking-normal focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 min-h-[48px] tabular-nums"
+              className="w-full rounded-xl border border-slate-300 bg-white px-4 py-2.5 font-display text-xl tracking-[0.45em] text-center text-slate-900 placeholder:text-slate-400 placeholder:tracking-normal focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 min-h-[46px] tabular-nums"
             />
           </div>
 
           <button
             type="submit"
             disabled={submitting}
-            className="mt-1 w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 border border-indigo-700/80 text-white px-4 h-10 font-label text-xs sm:text-[13px] font-semibold tracking-tight shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(15,23,42,0.12)] hover:bg-indigo-700 active:scale-[0.98] transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+            className="mt-1 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 border border-blue-700/80 text-white px-4 py-2.5 h-10 font-label text-sm font-semibold tracking-tight shadow-xs hover:bg-blue-700 active:scale-[0.98] transition-all disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
-            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
               {showCreateAdminForm ? 'admin_panel_settings' : 'lock_open'}
             </span>
             <span>
               {submitting
                 ? 'Please wait...'
                 : showCreateAdminForm
-                  ? 'Create an account as Admin'
+                  ? 'Create Admin Account'
                   : activeLoginMode === 'member'
                     ? 'Login as Member'
                     : 'Login as Admin'}

@@ -62,6 +62,9 @@ export interface LocalMatchCandidate {
   avatarUrl: string;
   similarity: number;
   matchedAngle: string;
+  secondBestSimilarity: number;
+  margin: number;
+  hasCompetitor: boolean;
 }
 
 export const DEFAULT_CLASS_OPTIONS: SchoolClassOption[] = [
@@ -574,6 +577,146 @@ function normalizePersonName(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
+export interface DuplicateFaceMatch {
+  studentId: string;
+  fullName: string;
+  studentCode: string;
+  similarity: number;
+}
+
+/**
+ * Check a captured 1024-D face embedding against all existing `face_embeddings` in Supabase.
+ * Uses cosine similarity with threshold >= 0.65 (and falls back to `match_student_face` RPC if needed).
+ * Any rows belonging to `excludeStudentCode` are ignored so updating an existing student is allowed.
+ */
+export async function findDuplicateFaceInSupabase(params: {
+  embedding: number[];
+  excludeStudentCode?: string;
+  threshold?: number;
+}): Promise<DuplicateFaceMatch | null> {
+  const threshold = params.threshold ?? 0.65;
+  const excludeCode = (params.excludeStudentCode || '').trim().toLowerCase();
+  const liveUnit = normalizeEmbedding(params.embedding);
+  if (!liveUnit) return null;
+
+  const [studentsRes, embeddingsRes] = await Promise.all([
+    supabase.from('students').select('id, full_name, student_code'),
+    supabase.from('face_embeddings').select('student_id, embedding'),
+  ]);
+
+  if (!studentsRes.error && !embeddingsRes.error) {
+    const studentById = new Map<
+      string,
+      { id: string; full_name: string; student_code: string }
+    >();
+    for (const s of (studentsRes.data || []) as Array<{
+      id: string;
+      full_name: string;
+      student_code: string;
+    }>) {
+      studentById.set(s.id, s);
+    }
+
+    let bestMatch: DuplicateFaceMatch | null = null;
+
+    for (const row of (embeddingsRes.data || []) as Array<{
+      student_id: string;
+      embedding: unknown;
+    }>) {
+      const stu = studentById.get(row.student_id);
+      if (!stu) continue;
+
+      if (excludeCode && stu.student_code.trim().toLowerCase() === excludeCode) {
+        continue;
+      }
+
+      const parsed = parsePgVector(row.embedding);
+      if (!parsed) continue;
+      const targetUnit = normalizeEmbedding(parsed);
+      if (!targetUnit) continue;
+
+      const len = liveUnit.length < targetUnit.length ? liveUnit.length : targetUnit.length;
+      if (len === 0) continue;
+
+      let dot = 0;
+      for (let j = 0; j < len; j++) {
+        dot += liveUnit[j] * targetUnit[j];
+      }
+
+      if (dot >= threshold && (!bestMatch || dot > bestMatch.similarity)) {
+        bestMatch = {
+          studentId: stu.id,
+          fullName: stu.full_name,
+          studentCode: stu.student_code,
+          similarity: dot,
+        };
+      }
+    }
+
+    return bestMatch;
+  }
+
+  // Fallback via Supabase `match_student_face` RPC if direct table select fails
+  const { data: rpcMatches, error: rpcError } = await supabase.rpc('match_student_face', {
+    query_embedding: params.embedding,
+    match_threshold: threshold,
+    match_count: 5,
+  });
+
+  if (rpcError || !Array.isArray(rpcMatches) || rpcMatches.length === 0) {
+    return null;
+  }
+
+  const studentMap = new Map<string, { full_name: string; student_code: string }>();
+  if (Array.isArray(studentsRes.data)) {
+    for (const s of studentsRes.data as Array<{
+      id: string;
+      full_name: string;
+      student_code: string;
+    }>) {
+      studentMap.set(s.id, { full_name: s.full_name, student_code: s.student_code });
+    }
+  }
+
+  for (const raw of rpcMatches as Array<{
+    student_id?: string;
+    id?: string;
+    full_name?: string;
+    similarity?: number;
+    confidence?: number;
+  }>) {
+    const matchedId = raw.student_id ?? raw.id;
+    const sim = Number(raw.similarity ?? raw.confidence ?? 0);
+    if (!matchedId || sim < threshold) continue;
+
+    let stuInfo = studentMap.get(matchedId);
+    if (!stuInfo) {
+      const { data: singleStu } = await supabase
+        .from('students')
+        .select('full_name, student_code')
+        .eq('id', matchedId)
+        .maybeSingle();
+      if (singleStu) {
+        stuInfo = singleStu as { full_name: string; student_code: string };
+      }
+    }
+
+    if (!stuInfo) continue;
+    if (excludeCode && stuInfo.student_code.trim().toLowerCase() === excludeCode) {
+      continue;
+    }
+
+    return {
+      studentId: matchedId,
+      fullName: stuInfo.full_name || raw.full_name || 'Existing Student',
+      studentCode: stuInfo.student_code,
+      similarity: sim,
+    };
+  }
+
+  return null;
+}
+
 /**
  * Upsert student into Supabase `students` table and insert all 5 1024-D embeddings into `face_embeddings`.
  */
@@ -613,6 +756,22 @@ export async function enrollStudentWithEmbeddings(
   if (duplicateByName) {
     throw new Error(
       `A student named "${duplicateByName.full_name}" is already registered (ID: ${duplicateByName.student_code}). The same name cannot be registered twice.`,
+    );
+  }
+
+  // Prevent the same face from being registered twice under a different student_code
+  const frontEmbedding =
+    payload.embeddings.find((item) => item.angle.toLowerCase() === 'front')?.embedding ??
+    payload.embeddings[0].embedding;
+  const duplicateFace = await findDuplicateFaceInSupabase({
+    embedding: frontEmbedding,
+    excludeStudentCode: trimmedCode,
+    threshold: 0.65,
+  });
+
+  if (duplicateFace) {
+    throw new Error(
+      `This face is already registered to ${duplicateFace.fullName} (ID: ${duplicateFace.studentCode}).`,
     );
   }
 
@@ -657,7 +816,7 @@ export async function enrollStudentWithEmbeddings(
     .eq('student_id', studentId);
 
   if (deleteError) {
-    console.error('[Supabase] face_embeddings cleanup warning:', deleteError);
+    throw new Error(`Failed to replace previous face embeddings: ${deleteError.message}`);
   }
 
   const rowsWithAngleLabel = payload.embeddings.map((item) => ({
@@ -869,8 +1028,10 @@ export function findBestLocalMatch(
   const liveUnit = normalizeEmbedding(liveEmbedding);
   if (!liveUnit) return null;
 
-  let bestItem: CachedFaceEmbedding | null = null;
-  let bestSimilarity = -1;
+  const bestByStudent = new Map<
+    string,
+    { item: CachedFaceEmbedding; similarity: number }
+  >();
 
   for (let idx = 0; idx < cachedEmbeddings.length; idx++) {
     const candidate = cachedEmbeddings[idx];
@@ -883,21 +1044,42 @@ export function findBestLocalMatch(
       dot += liveUnit[j] * targetUnit[j];
     }
 
-    if (dot > bestSimilarity) {
-      bestSimilarity = dot;
-      bestItem = candidate;
+    const existing = bestByStudent.get(candidate.studentId);
+    if (!existing || dot > existing.similarity) {
+      bestByStudent.set(candidate.studentId, { item: candidate, similarity: dot });
     }
   }
 
-  if (!bestItem) return null;
+  if (bestByStudent.size === 0) return null;
+
+  let topEntry: { item: CachedFaceEmbedding; similarity: number } | null = null;
+  let secondEntry: { item: CachedFaceEmbedding; similarity: number } | null = null;
+
+  for (const entry of bestByStudent.values()) {
+    if (!topEntry || entry.similarity > topEntry.similarity) {
+      secondEntry = topEntry;
+      topEntry = entry;
+    } else if (!secondEntry || entry.similarity > secondEntry.similarity) {
+      secondEntry = entry;
+    }
+  }
+
+  if (!topEntry) return null;
+
+  const hasCompetitor = secondEntry !== null;
+  const secondBestSimilarity = secondEntry ? secondEntry.similarity : 0;
+  const margin = hasCompetitor ? topEntry.similarity - secondBestSimilarity : 1;
 
   return {
-    studentId: bestItem.studentId,
-    studentName: bestItem.studentName,
-    gradeHomeroom: bestItem.gradeHomeroom,
-    avatarUrl: bestItem.avatarUrl,
-    similarity: bestSimilarity,
-    matchedAngle: bestItem.angleLabel,
+    studentId: topEntry.item.studentId,
+    studentName: topEntry.item.studentName,
+    gradeHomeroom: topEntry.item.gradeHomeroom,
+    avatarUrl: topEntry.item.avatarUrl,
+    similarity: topEntry.similarity,
+    matchedAngle: topEntry.item.angleLabel,
+    secondBestSimilarity,
+    margin,
+    hasCompetitor,
   };
 }
 
@@ -1046,7 +1228,7 @@ export async function matchFaceAndRecordAttendance(params: {
 
   const { data: matches, error: rpcError } = await supabase.rpc('match_student_face', {
     query_embedding: embedding,
-    match_threshold: 0.55,
+    match_threshold: 0.65,
     match_count: 1,
   });
 
@@ -1206,73 +1388,79 @@ export async function updateStudentStatusInSupabase(params: {
   status: AttendanceStatus;
 }): Promise<void> {
   const { studentId, status } = params;
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
-  const todayIso = startOfToday.toISOString();
 
-  if (status === 'absent') {
-    const { error: deleteError } = await supabase
+  return withStudentAttendanceLock(studentId, async () => {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const todayIso = startOfToday.toISOString();
+
+    if (status === 'absent') {
+      const { error: deleteError } = await supabase
+        .from('attendance_logs')
+        .delete()
+        .eq('student_id', studentId)
+        .gte('scanned_at', todayIso);
+      if (deleteError) {
+        throw new Error(`Failed to clear attendance log: ${deleteError.message}`);
+      }
+      return;
+    }
+
+    if (status === 'no_afternoon') {
+      const { error: delOutErr } = await supabase
+        .from('attendance_logs')
+        .delete()
+        .eq('student_id', studentId)
+        .eq('scan_type', 'gate_out')
+        .gte('scanned_at', todayIso);
+      if (delOutErr) {
+        throw new Error(`Failed to update exit status: ${delOutErr.message}`);
+      }
+
+      const { data: existingIn } = await supabase
+        .from('attendance_logs')
+        .select('id')
+        .eq('student_id', studentId)
+        .eq('scan_type', 'gate_in')
+        .gte('scanned_at', todayIso)
+        .limit(1);
+
+      if (!existingIn || existingIn.length === 0) {
+        const { error } = await supabase.from('attendance_logs').insert({
+          student_id: studentId,
+          scan_type: 'gate_in',
+          confidence: 1.0,
+        });
+        if (error) throw new Error(`Failed to update morning status: ${error.message}`);
+      }
+      return;
+    }
+
+    if (status === 'no_morning') {
+      throw new Error('Exit cannot be recorded without a Morning Entry first.');
+    }
+
+    // 'present': ensure both gate_in and gate_out exist today
+    const { data: todayLogs } = await supabase
       .from('attendance_logs')
-      .delete()
+      .select('scan_type')
       .eq('student_id', studentId)
       .gte('scanned_at', todayIso);
-    if (deleteError) {
-      throw new Error(`Failed to clear attendance log: ${deleteError.message}`);
+
+    const hasIn = (todayLogs || []).some((l) => l.scan_type === 'gate_in');
+    const hasOut = (todayLogs || []).some((l) => l.scan_type === 'gate_out');
+
+    const toInsert: Array<{ student_id: string; scan_type: string; confidence: number }> = [];
+    if (!hasIn) toInsert.push({ student_id: studentId, scan_type: 'gate_in', confidence: 1.0 });
+    if (!hasOut) toInsert.push({ student_id: studentId, scan_type: 'gate_out', confidence: 1.0 });
+
+    if (toInsert.length > 0) {
+      const { error } = await supabase.from('attendance_logs').insert(toInsert);
+      if (error) {
+        throw new Error(`Failed to update attendance status: ${error.message}`);
+      }
     }
-    return;
-  }
-
-  if (status === 'no_afternoon') {
-    await supabase
-      .from('attendance_logs')
-      .delete()
-      .eq('student_id', studentId)
-      .eq('scan_type', 'gate_out')
-      .gte('scanned_at', todayIso);
-
-    const { data: existingIn } = await supabase
-      .from('attendance_logs')
-      .select('id')
-      .eq('student_id', studentId)
-      .eq('scan_type', 'gate_in')
-      .gte('scanned_at', todayIso)
-      .limit(1);
-
-    if (!existingIn || existingIn.length === 0) {
-      const { error } = await supabase.from('attendance_logs').insert({
-        student_id: studentId,
-        scan_type: 'gate_in',
-        confidence: 1.0,
-      });
-      if (error) throw new Error(`Failed to update morning status: ${error.message}`);
-    }
-    return;
-  }
-
-  if (status === 'no_morning') {
-    throw new Error('Exit cannot be recorded without a Morning Entry first.');
-  }
-
-  // 'present': ensure both gate_in and gate_out exist today
-  const { data: todayLogs } = await supabase
-    .from('attendance_logs')
-    .select('scan_type')
-    .eq('student_id', studentId)
-    .gte('scanned_at', todayIso);
-
-  const hasIn = (todayLogs || []).some((l) => l.scan_type === 'gate_in');
-  const hasOut = (todayLogs || []).some((l) => l.scan_type === 'gate_out');
-
-  const toInsert: Array<{ student_id: string; scan_type: string; confidence: number }> = [];
-  if (!hasIn) toInsert.push({ student_id: studentId, scan_type: 'gate_in', confidence: 1.0 });
-  if (!hasOut) toInsert.push({ student_id: studentId, scan_type: 'gate_out', confidence: 1.0 });
-
-  if (toInsert.length > 0) {
-    const { error } = await supabase.from('attendance_logs').insert(toInsert);
-    if (error) {
-      throw new Error(`Failed to update attendance status: ${error.message}`);
-    }
-  }
+  });
 }
 
 /**

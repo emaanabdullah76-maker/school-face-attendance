@@ -4,7 +4,13 @@ import { CameraFeedVisual, CameraStatus } from '../components/CameraFeedVisual';
 import { SupabasePermissionBanner } from '../components/SupabasePermissionBanner';
 import { useAttendance } from '../context/AttendanceContext';
 import { announceEnrollmentStep, unlockAudioEngine } from '../lib/audioFeedback';
-import { detectFaceAndPose, getHumanInstance } from '../lib/faceAi';
+import { findDuplicateFaceInSupabase } from '../lib/attendanceService';
+import { extractErrorMessage } from '../lib/authClient';
+import {
+  averageNormalizedEmbeddings,
+  detectFaceAndPose,
+  getHumanInstance,
+} from '../lib/faceAi';
 import { AngleState } from '../types/attendance';
 
 interface AngleConfig {
@@ -97,6 +103,7 @@ export const FaceEnrollmentScreen: React.FC = () => {
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('requesting');
   const [livePose, setLivePose] = useState<{ yaw: number; pitch: number } | null>(null);
   const [scanStatusText, setScanStatusText] = useState<string | null>(null);
+  const [activeAngleProgress, setActiveAngleProgress] = useState<number>(0);
 
   const [fullName, setFullName] = useState('');
   const [studentCode, setStudentCode] = useState('');
@@ -106,14 +113,22 @@ export const FaceEnrollmentScreen: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [savedStudentId, setSavedStudentId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [duplicateFaceError, setDuplicateFaceError] = useState<string | null>(null);
 
   const videoElRef = useRef<HTMLVideoElement | null>(null);
   const isDetectingRef = useRef(false);
   const activeIdxRef = useRef<number>(0);
   const angleStatesRef = useRef<AngleState[]>(angleStates);
+  const studentCodeRef = useRef<string>(studentCode);
   const isMutedRef = useRef(isMuted);
+  const angleSamplesRef = useRef<{
+    angleIdx: number;
+    firstFrameAt: number;
+    samples: Array<{ embedding: number[]; quality: number }>;
+  } | null>(null);
 
   angleStatesRef.current = angleStates;
+  studentCodeRef.current = studentCode;
   isMutedRef.current = isMuted;
 
   useEffect(() => {
@@ -123,12 +138,13 @@ export const FaceEnrollmentScreen: React.FC = () => {
       setGradeSection(enrollmentPrefill.gradeSection || classes[0]?.label || 'Grade 10 · Section A');
       setSavedStudentId(null);
       setFormError(null);
+      setDuplicateFaceError(null);
       clearEnrollmentPrefill();
     }
   }, [enrollmentPrefill, clearEnrollmentPrefill, classes]);
 
   useEffect(() => {
-    if (classes.length > 0 && !classes.some((c) => c.label === gradeSection)) {
+    if (!gradeSection && classes.length > 0) {
       setGradeSection(classes[0].label);
     }
   }, [classes, gradeSection]);
@@ -169,6 +185,8 @@ export const FaceEnrollmentScreen: React.FC = () => {
 
   useEffect(() => {
     if (!isScanning3D || !cameraEnabled || cameraStatus !== 'active') {
+      angleSamplesRef.current = null;
+      setActiveAngleProgress(0);
       return;
     }
 
@@ -189,24 +207,113 @@ export const FaceEnrollmentScreen: React.FC = () => {
         if (!modelReady) setModelReady(true);
 
         if (!pose) {
+          angleSamplesRef.current = null;
+          setActiveAngleProgress(0);
           setLivePose(null);
           setScanStatusText('Position your face inside the circle');
           return;
         }
 
         setLivePose({ yaw: pose.yaw, pitch: pose.pitch });
+
+        // High-accuracy enrollment quality gate: boxScore >= 0.85, good size & centered inside ring
+        const isHighConfidence =
+          pose.boxScore >= 0.85 &&
+          pose.faceScore >= 0.6 &&
+          pose.boxWidth >= 90 &&
+          pose.boxHeight >= 90 &&
+          pose.boxRatio >= 0.16;
+
+        if (!isHighConfidence) {
+          angleSamplesRef.current = null;
+          setActiveAngleProgress(0);
+          setScanStatusText('Move closer & keep face clearly lit');
+          return;
+        }
+
+        const isCenteredInRing =
+          Math.abs(pose.centerX - 0.5) <= 0.18 && Math.abs(pose.centerY - 0.5) <= 0.18;
+
+        if (!isCenteredInRing) {
+          angleSamplesRef.current = null;
+          setActiveAngleProgress(0);
+          setScanStatusText('Center your face inside the circle');
+          return;
+        }
+
         const targetAngle = ANGLES[currIdx];
 
         if (targetAngle.matchesPose(pose.yaw, pose.pitch)) {
+          const nowMs = Date.now();
+          let bucket = angleSamplesRef.current;
+          if (!bucket || bucket.angleIdx !== currIdx) {
+            bucket = { angleIdx: currIdx, firstFrameAt: nowMs, samples: [] };
+            angleSamplesRef.current = bucket;
+          }
+
+          const quality = pose.boxScore * 0.5 + pose.faceScore * 0.5;
+          bucket.samples.push({ embedding: pose.embedding, quality });
+
+          const elapsedMs = nowMs - bucket.firstFrameAt;
+          if (bucket.samples.length < 3 || elapsedMs < 700) {
+            const holdProgress = Math.min(
+              0.94,
+              Math.max(0.18, Math.min(elapsedMs / 700, bucket.samples.length / 4)),
+            );
+            setActiveAngleProgress(holdProgress);
+            setScanStatusText(
+              `Hold ${targetAngle.label} steady... ${Math.round(holdProgress * 100)}%`,
+            );
+            return;
+          }
+
+          setActiveAngleProgress(1);
+
+          // Compute noise-free normalized average across the captured steady frames
+          const averagedEmbedding = averageNormalizedEmbeddings(
+            bucket.samples.map((s) => s.embedding),
+          );
+          const finalEmbedding =
+            averagedEmbedding.length > 0
+              ? averagedEmbedding
+              : [...bucket.samples].sort((a, b) => b.quality - a.quality)[0].embedding;
+
+          angleSamplesRef.current = null;
+
+          if (targetAngle.key === 'front') {
+            setScanStatusText('Verifying face uniqueness...');
+            try {
+              const duplicateFace = await findDuplicateFaceInSupabase({
+                embedding: finalEmbedding,
+                excludeStudentCode: studentCodeRef.current,
+                threshold: 0.65,
+              });
+              if (cancelled) return;
+              if (duplicateFace) {
+                const dupMessage = `This face is already registered to ${duplicateFace.fullName} (ID: ${duplicateFace.studentCode}).`;
+                setIsScanning3D(false);
+                setActiveAngleProgress(0);
+                setScanStatusText('Duplicate face detected');
+                setDuplicateFaceError(dupMessage);
+                setFormError(dupMessage);
+                return;
+              }
+            } catch {
+              if (cancelled) return;
+            }
+          }
+
+          setDuplicateFaceError(null);
           setCapturedEmbeddings((prev) => {
             const next = [...prev];
-            next[currIdx] = pose.embedding;
+            next[currIdx] = finalEmbedding;
             return next;
           });
 
           const nextStates = [...angleStatesRef.current];
           nextStates[currIdx] = 'done';
           const nextPending = nextStates.indexOf('pending');
+          setActiveAngleProgress(0);
           if (nextPending !== -1) {
             nextStates[nextPending] = 'active';
             setAngleStates(nextStates);
@@ -227,21 +334,26 @@ export const FaceEnrollmentScreen: React.FC = () => {
             });
           }
         } else {
+          angleSamplesRef.current = null;
+          setActiveAngleProgress(0);
           setScanStatusText(
             `Yaw ${pose.yaw > 0 ? '+' : ''}${pose.yaw}° · Pitch ${pose.pitch > 0 ? '+' : ''}${pose.pitch}°`,
           );
         }
       } catch {
         if (!cancelled) {
+          setActiveAngleProgress(0);
           setScanStatusText('Waiting for clear face frame...');
         }
       } finally {
         isDetectingRef.current = false;
       }
-    }, 300);
+    }, 235);
 
     return () => {
       cancelled = true;
+      angleSamplesRef.current = null;
+      setActiveAngleProgress(0);
       window.clearInterval(intervalId);
     };
   }, [isScanning3D, cameraEnabled, cameraStatus, modelReady]);
@@ -250,9 +362,11 @@ export const FaceEnrollmentScreen: React.FC = () => {
     unlockAudioEngine();
     setSavedStudentId(null);
     setFormError(null);
+    setDuplicateFaceError(null);
 
     if (isScanning3D) {
       setIsScanning3D(false);
+      setActiveAngleProgress(0);
       setScanStatusText('3D scan paused');
       return;
     }
@@ -275,6 +389,7 @@ export const FaceEnrollmentScreen: React.FC = () => {
       }
     }
 
+    setActiveAngleProgress(0);
     setIsScanning3D(true);
     announceEnrollmentStep({
       phrase: ANGLES[stepToAnnounce].voicePrompt,
@@ -285,8 +400,11 @@ export const FaceEnrollmentScreen: React.FC = () => {
 
   const handleAngleClick = (idx: number) => {
     unlockAudioEngine();
+    angleSamplesRef.current = null;
+    setActiveAngleProgress(0);
     setSavedStudentId(null);
     setFormError(null);
+    setDuplicateFaceError(null);
     setAngleStates((prev) => {
       const next = [...prev];
       const prevActive = next.indexOf('active');
@@ -316,10 +434,26 @@ export const FaceEnrollmentScreen: React.FC = () => {
     }
 
     setFormError(null);
+    setDuplicateFaceError(null);
     setIsSaving(true);
     setIsScanning3D(false);
 
     try {
+      const frontEmbedding = capturedEmbeddings[0];
+      if (frontEmbedding) {
+        const duplicateFace = await findDuplicateFaceInSupabase({
+          embedding: frontEmbedding,
+          excludeStudentCode: studentCode,
+          threshold: 0.65,
+        });
+        if (duplicateFace) {
+          const dupMessage = `This face is already registered to ${duplicateFace.fullName} (ID: ${duplicateFace.studentCode}).`;
+          setDuplicateFaceError(dupMessage);
+          setFormError(dupMessage);
+          return;
+        }
+      }
+
       const embeddings = ANGLES.map((angle, idx) => ({
         angle: angle.key,
         embedding: capturedEmbeddings[idx]!,
@@ -334,9 +468,11 @@ export const FaceEnrollmentScreen: React.FC = () => {
       setSavedStudentId(enrolled.id);
     } catch (err) {
       console.error('[EnrollScreen] Save Student Profile failed:', err);
-      setFormError(
-        err instanceof Error ? err.message : 'Failed to save student profile to Supabase.',
-      );
+      const msg = extractErrorMessage(err, 'Failed to save student profile to Supabase.');
+      if (msg.startsWith('This face is already registered to')) {
+        setDuplicateFaceError(msg);
+      }
+      setFormError(msg);
     } finally {
       setIsSaving(false);
     }
@@ -344,6 +480,7 @@ export const FaceEnrollmentScreen: React.FC = () => {
 
   const handleResetForNewStudent = () => {
     setIsScanning3D(false);
+    setActiveAngleProgress(0);
     setFullName('');
     setStudentCode('');
     setGradeSection(classes[0]?.label ?? 'Grade 10 · Section A');
@@ -351,6 +488,7 @@ export const FaceEnrollmentScreen: React.FC = () => {
     setAngleStates(['active', 'pending', 'pending', 'pending', 'pending']);
     setSavedStudentId(null);
     setFormError(null);
+    setDuplicateFaceError(null);
     setLivePose(null);
     setScanStatusText(null);
   };
@@ -366,11 +504,17 @@ export const FaceEnrollmentScreen: React.FC = () => {
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
-            aria-label="Back to gate kiosk"
+            aria-label={
+              previousScreen === 'admin'
+                ? 'Back to Admin Dashboard'
+                : previousScreen === 'teacher'
+                  ? 'Back to Teacher View'
+                  : 'Back to Gate Kiosk'
+            }
             onClick={() => navigateTo(previousScreen === 'enroll' ? 'kiosk' : previousScreen)}
-            className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 shrink-0 shadow-[0_1px_1px_rgba(15,23,42,0.04)]"
+            className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 shrink-0 shadow-xs"
           >
-            <span className="material-symbols-outlined text-[15px]">arrow_back</span>
+            <span className="material-symbols-outlined text-[18px]">arrow_back</span>
           </button>
           <div className="flex flex-col min-w-0">
             <h1 className="font-title text-lg sm:text-xl font-bold text-slate-950 leading-tight tracking-tight truncate">
@@ -382,14 +526,14 @@ export const FaceEnrollmentScreen: React.FC = () => {
           </div>
         </div>
 
-        <span className="inline-flex items-center rounded-md bg-indigo-50 border border-indigo-200/80 px-2 py-0.5 font-label text-[11px] font-semibold text-indigo-700 tabular-nums shrink-0 whitespace-nowrap">
+        <span className="inline-flex items-center rounded-lg bg-blue-50 border border-blue-200/80 px-2.5 py-1 font-label text-xs font-semibold text-blue-700 tabular-nums shrink-0 whitespace-nowrap">
           {doneCount} / 5 Done
         </span>
       </header>
 
       <SupabasePermissionBanner />
 
-      {/* 3D Face Capture Card — proper header row for Camera On/Off instead of corner overlap */}
+      {/* 3D Face Capture Card */}
       <section
         aria-label="3D Face Capture"
         className="flex flex-col items-center gap-4 bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-sm"
@@ -409,13 +553,13 @@ export const FaceEnrollmentScreen: React.FC = () => {
                 return !prev;
               });
             }}
-            className={`inline-flex items-center justify-center gap-1 rounded-md px-2 h-7 font-label text-[11px] font-semibold tracking-tight transition-all duration-150 whitespace-nowrap shrink-0 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 h-8 font-label text-xs font-semibold tracking-tight transition-all duration-150 whitespace-nowrap shrink-0 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
               cameraEnabled
-                ? 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-[0_1px_1px_rgba(15,23,42,0.04)]'
-                : 'bg-indigo-600 border border-indigo-700/80 text-white hover:bg-indigo-700 shadow-xs'
+                ? 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 shadow-xs'
+                : 'bg-blue-600 border border-blue-700/80 text-white hover:bg-blue-700 shadow-xs'
             }`}
           >
-            <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
               {cameraEnabled ? 'videocam' : 'videocam_off'}
             </span>
             <span>{cameraEnabled ? 'Cam On' : 'Cam Off'}</span>
@@ -433,19 +577,34 @@ export const FaceEnrollmentScreen: React.FC = () => {
               const strokeColor =
                 st === 'done' ? '#16A34A' : st === 'active' ? '#2563EB' : '#CBD5E1';
               return (
-                <circle
-                  key={ANGLES[idx].label}
-                  cx="120"
-                  cy="120"
-                  r="106"
-                  fill="none"
-                  stroke={strokeColor}
-                  strokeWidth="8"
-                  strokeLinecap="round"
-                  strokeDasharray="116 550.02"
-                  strokeDashoffset={SEGMENT_OFFSETS[idx]}
-                  className={st === 'active' ? 'segment-active' : undefined}
-                />
+                <React.Fragment key={ANGLES[idx].label}>
+                  <circle
+                    cx="120"
+                    cy="120"
+                    r="106"
+                    fill="none"
+                    stroke={strokeColor}
+                    strokeWidth="8"
+                    strokeLinecap="round"
+                    strokeDasharray="116 550.02"
+                    strokeDashoffset={SEGMENT_OFFSETS[idx]}
+                    className={st === 'active' ? 'segment-active' : undefined}
+                  />
+                  {st === 'active' && activeAngleProgress > 0 && (
+                    <circle
+                      cx="120"
+                      cy="120"
+                      r="106"
+                      fill="none"
+                      stroke="#16A34A"
+                      strokeWidth="8"
+                      strokeLinecap="round"
+                      strokeDasharray={`${Math.max(4, 116 * activeAngleProgress)} 666.02`}
+                      strokeDashoffset={SEGMENT_OFFSETS[idx]}
+                      className="transition-[stroke-dasharray] duration-150 ease-out"
+                    />
+                  )}
+                </React.Fragment>
               );
             })}
           </svg>
@@ -482,26 +641,47 @@ export const FaceEnrollmentScreen: React.FC = () => {
                 `Yaw ${livePose!.yaw > 0 ? '+' : ''}${livePose!.yaw}° · Pitch ${livePose!.pitch > 0 ? '+' : ''}${livePose!.pitch}°`}
             </span>
           )}
+
+          {isScanning3D && activeAngleProgress > 0 && activeIdx !== -1 && (
+            <div className="w-44 h-1.5 rounded-full bg-slate-100 overflow-hidden mt-1" aria-hidden="true">
+              <div
+                className="h-full rounded-full bg-emerald-600 transition-[width] duration-150 ease-out"
+                style={{ width: `${Math.round(activeAngleProgress * 100)}%` }}
+              />
+            </div>
+          )}
         </div>
+
+        {duplicateFaceError && (
+          <div
+            role="alert"
+            className="w-full rounded-xl bg-red-50 border border-red-200 text-red-800 px-3.5 py-2.5 font-body text-xs sm:text-sm flex items-start gap-2"
+          >
+            <span className="material-symbols-outlined text-[18px] text-red-600 shrink-0 mt-0.5" aria-hidden="true">
+              error
+            </span>
+            <span>{duplicateFaceError}</span>
+          </div>
+        )}
 
         {/* Start 3D Scan Action Button */}
         <button
           type="button"
           onClick={handleStart3DScan}
-          className={`w-full inline-flex items-center justify-center gap-1.5 rounded-lg px-4 h-10 font-label text-xs sm:text-[13px] font-semibold tracking-tight transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+          className={`w-full inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 h-10 font-label text-sm font-semibold tracking-tight transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
             isScanning3D
-              ? 'bg-amber-500 border border-amber-600/80 text-white hover:bg-amber-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_1px_2px_rgba(15,23,42,0.12)]'
+              ? 'bg-amber-500 border border-amber-600/80 text-white hover:bg-amber-600 shadow-xs'
               : doneCount === 5
-                ? 'bg-emerald-600 border border-emerald-700/80 text-white hover:bg-emerald-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_1px_2px_rgba(15,23,42,0.12)]'
-                : 'bg-indigo-600 border border-indigo-700/80 text-white hover:bg-indigo-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(15,23,42,0.12)]'
+                ? 'bg-emerald-600 border border-emerald-700/80 text-white hover:bg-emerald-700 shadow-xs'
+                : 'bg-blue-600 border border-blue-700/80 text-white hover:bg-blue-700 shadow-xs'
           }`}
         >
-          <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+          <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
             {isScanning3D ? 'pause_circle' : doneCount === 5 ? 'replay' : '3d_rotation'}
           </span>
           <span>
             {isScanning3D
-              ? 'Scanning Live 3D Pose...'
+              ? 'Pause 3D Scan'
               : doneCount === 5
                 ? 'Restart 3D Scan'
                 : 'Start 3D Scan'}
@@ -524,16 +704,16 @@ export const FaceEnrollmentScreen: React.FC = () => {
                 key={angle.label}
                 type="button"
                 onClick={() => handleAngleClick(idx)}
-                className={`flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 px-1 font-label text-[11px] font-semibold tracking-tight transition-all duration-150 min-h-[44px] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 px-1 font-label text-[11px] sm:text-xs font-semibold tracking-tight transition-all duration-150 min-h-[44px] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                   isDone
                     ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
                     : isActive
-                      ? 'bg-indigo-600 border border-indigo-700 text-white shadow-xs'
+                      ? 'bg-blue-600 border border-blue-700 text-white shadow-xs'
                       : 'bg-slate-50 border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
                 <span
-                  className={`material-symbols-outlined text-[14px] ${
+                  className={`material-symbols-outlined text-[15px] ${
                     isDone ? 'material-symbols-filled' : ''
                   }`}
                   aria-hidden="true"
@@ -564,7 +744,7 @@ export const FaceEnrollmentScreen: React.FC = () => {
             <button
               type="button"
               onClick={handleResetForNewStudent}
-              className="inline-flex items-center justify-center rounded-md bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 px-2.5 h-7 font-label text-[11px] font-semibold tracking-tight shadow-[0_1px_1px_rgba(15,23,42,0.04)] transition-all active:scale-[0.97] whitespace-nowrap"
+              className="inline-flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 px-3 h-8 font-label text-xs font-semibold tracking-tight shadow-xs transition-all active:scale-[0.97] whitespace-nowrap"
             >
               New Student
             </button>
@@ -611,8 +791,10 @@ export const FaceEnrollmentScreen: React.FC = () => {
                 onChange={(e) => {
                   setStudentCode(e.target.value);
                   setSavedStudentId(null);
+                  setDuplicateFaceError(null);
+                  setFormError(null);
                 }}
-                placeholder="e.g. EMN-2026-1042"
+                placeholder="e.g. EMN-2026-104"
                 className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 font-body text-base text-slate-900 tabular-nums placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 min-h-[48px]"
               />
             </div>
@@ -638,6 +820,9 @@ export const FaceEnrollmentScreen: React.FC = () => {
                     {cls.room ? `${cls.label} (Room ${cls.room})` : cls.label}
                   </option>
                 ))}
+                {!classes.some((c) => c.label === gradeSection) && gradeSection && (
+                  <option value={gradeSection}>{gradeSection}</option>
+                )}
               </select>
             </div>
           </div>
@@ -646,15 +831,15 @@ export const FaceEnrollmentScreen: React.FC = () => {
             <button
               type="submit"
               disabled={isSaving}
-              className={`w-full inline-flex items-center justify-center gap-1.5 rounded-lg px-4 h-10 font-label text-xs sm:text-[13px] font-semibold tracking-tight transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 disabled:opacity-60 ${
+              className={`w-full inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 h-10 font-label text-sm font-semibold tracking-tight transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-60 ${
                 savedStudentId
-                  ? 'bg-emerald-600 border border-emerald-700/80 text-white hover:bg-emerald-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_1px_2px_rgba(15,23,42,0.12)]'
-                  : 'bg-indigo-600 border border-indigo-700/80 text-white hover:bg-indigo-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(15,23,42,0.12)]'
+                  ? 'bg-emerald-600 border border-emerald-700/80 text-white hover:bg-emerald-700 shadow-xs'
+                  : 'bg-blue-600 border border-blue-700/80 text-white hover:bg-blue-700 shadow-xs'
               }`}
             >
               {savedStudentId && (
                 <span
-                  className="material-symbols-outlined material-symbols-filled text-[16px]"
+                  className="material-symbols-outlined material-symbols-filled text-[18px]"
                   aria-hidden="true"
                 >
                   check_circle
@@ -673,9 +858,9 @@ export const FaceEnrollmentScreen: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigateTo('kiosk')}
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 px-3.5 h-9 font-label text-xs font-semibold tracking-tight hover:bg-indigo-100/80 active:scale-[0.98] transition-all"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 text-blue-700 px-4 h-10 font-label text-sm font-semibold tracking-tight hover:bg-blue-100/80 active:scale-[0.98] transition-all"
               >
-                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   center_focus_strong
                 </span>
                 <span>Open Gate Kiosk Scanner</span>
@@ -698,9 +883,9 @@ export const FaceEnrollmentScreen: React.FC = () => {
                 type="button"
                 disabled={dbConnectionStatus.checking}
                 onClick={() => runDbConnectionTest()}
-                className="inline-flex items-center justify-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 h-7 font-label text-[11px] font-semibold tracking-tight text-slate-700 shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-slate-50 active:scale-[0.97] transition-all shrink-0 disabled:opacity-60 whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 h-8 font-label text-xs font-semibold tracking-tight text-slate-700 shadow-xs hover:bg-slate-50 active:scale-[0.97] transition-all shrink-0 disabled:opacity-60 whitespace-nowrap"
               >
-                <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
+                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                   database
                 </span>
                 <span>{dbConnectionStatus.checking ? 'Testing...' : 'Test DB'}</span>

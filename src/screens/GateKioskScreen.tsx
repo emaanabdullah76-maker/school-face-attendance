@@ -58,14 +58,19 @@ export const GateKioskScreen: React.FC = () => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [floatingPopup, setFloatingPopup] = useState<GateScanEvent | null>(null);
   const [recognitionStatus, setRecognitionStatus] = useState<string>(
-    aiModelReady ? 'Ready — fast 300ms scan' : 'Warming up 3D Face AI...',
+    aiModelReady ? 'Ready — scanning for face...' : 'Warming up 3D Face AI...',
   );
   const [recognitionError, setRecognitionError] = useState<string | null>(null);
+  const [verifyingProgress, setVerifyingProgress] = useState<number>(0);
 
   const videoElRef = useRef<HTMLVideoElement | null>(null);
   const isScanningRef = useRef(false);
   const popupTimerRef = useRef<number | null>(null);
-  const consecutiveMatchRef = useRef<{ studentId: string; similarity: number } | null>(null);
+  const consecutiveMatchRef = useRef<{
+    studentId: string;
+    count: number;
+    similarities: number[];
+  } | null>(null);
   const cachedEmbeddingsRef = useRef(cachedEmbeddings);
   const confirmLocalMatchRef = useRef(confirmLocalFaceMatch);
   const isMutedRef = useRef(isMuted);
@@ -119,6 +124,7 @@ export const GateKioskScreen: React.FC = () => {
   // Reset consecutive frame confirmation when switching Morning/Afternoon mode
   useEffect(() => {
     consecutiveMatchRef.current = null;
+    setVerifyingProgress(0);
   }, [gateMode]);
 
   useEffect(() => {
@@ -129,10 +135,11 @@ export const GateKioskScreen: React.FC = () => {
     }
   }, [aiModelReady, aiModelError, cameraEnabled, cameraStatus]);
 
-  // Fast 300ms live recognition loop against in-memory cachedEmbeddings (<2ms matching)
+  // Deliberate ~300ms live recognition loop against in-memory cachedEmbeddings (<2ms matching)
   useEffect(() => {
     if (!cameraEnabled || cameraStatus !== 'active') {
       consecutiveMatchRef.current = null;
+      setVerifyingProgress(0);
       if (!cameraEnabled) {
         setRecognitionStatus('Camera is off');
       }
@@ -154,13 +161,14 @@ export const GateKioskScreen: React.FC = () => {
 
         if (!pose) {
           consecutiveMatchRef.current = null;
+          setVerifyingProgress(0);
           setRecognitionStatus('Scanning for face...');
           return;
         }
 
         // Skip blurry, low-confidence, or too-distant faces
         const isSmallOrBlurry =
-          pose.boxScore < 0.75 ||
+          pose.boxScore < 0.8 ||
           pose.faceScore < 0.55 ||
           pose.boxWidth < 80 ||
           pose.boxHeight < 80 ||
@@ -168,6 +176,7 @@ export const GateKioskScreen: React.FC = () => {
 
         if (isSmallOrBlurry) {
           consecutiveMatchRef.current = null;
+          setVerifyingProgress(0);
           setRecognitionStatus('Move closer & look clearly at camera');
           return;
         }
@@ -175,38 +184,55 @@ export const GateKioskScreen: React.FC = () => {
         const currentCache = cachedEmbeddingsRef.current;
         if (currentCache.length === 0) {
           consecutiveMatchRef.current = null;
-          setRecognitionStatus('No enrolled faces cached — tap Sync Faces');
+          setVerifyingProgress(0);
+          setRecognitionStatus('No enrolled faces — tap Sync above');
           return;
         }
 
         const bestMatch = findBestLocalMatch(pose.embedding, currentCache);
 
-        if (!bestMatch || bestMatch.similarity < 0.6) {
+        if (!bestMatch || bestMatch.similarity < 0.65) {
           consecutiveMatchRef.current = null;
+          setVerifyingProgress(0);
           setRecognitionStatus('Unrecognized face — please enroll');
           return;
         }
 
-        // High-accuracy confirmation: 1 frame >= 0.72 OR 2 consecutive frames >= 0.60
-        let confirmed = bestMatch.similarity >= 0.72;
-        if (!confirmed) {
-          const prev = consecutiveMatchRef.current;
-          if (prev && prev.studentId === bestMatch.studentId) {
-            confirmed = true;
-          } else {
-            consecutiveMatchRef.current = {
-              studentId: bestMatch.studentId,
-              similarity: bestMatch.similarity,
-            };
-            setRecognitionStatus('Hold steady — verifying face...');
-            return;
-          }
+        // Strict margin check: top student must lead the second-closest student by at least 0.05
+        if (bestMatch.hasCompetitor && bestMatch.margin < 0.05) {
+          consecutiveMatchRef.current = null;
+          setVerifyingProgress(0);
+          setRecognitionStatus('Hold steady — verifying face...');
+          return;
         }
 
+        // Deliberate 4 consecutive frames (~300ms each, ~1.2s total) matching the exact same student
+        const prev = consecutiveMatchRef.current;
+        const nextCount = prev && prev.studentId === bestMatch.studentId ? prev.count + 1 : 1;
+        const nextSims =
+          prev && prev.studentId === bestMatch.studentId
+            ? [...prev.similarities, bestMatch.similarity]
+            : [bestMatch.similarity];
+
+        if (nextCount < 4) {
+          consecutiveMatchRef.current = {
+            studentId: bestMatch.studentId,
+            count: nextCount,
+            similarities: nextSims,
+          };
+          setVerifyingProgress(nextCount);
+          setRecognitionStatus('Verifying face...');
+          return;
+        }
+
+        setVerifyingProgress(4);
         consecutiveMatchRef.current = null;
+        const avgSimilarity = nextSims.reduce((sum, v) => sum + v, 0) / nextSims.length;
+        const verifiedMatch = { ...bestMatch, similarity: avgSimilarity };
 
         // Cross-device safe verification: queries Supabase for today's gate_in/gate_out before inserting
-        const matchResult = await confirmLocalMatchRef.current(bestMatch);
+        const matchResult = await confirmLocalMatchRef.current(verifiedMatch);
+        setVerifyingProgress(0);
         if (cancelled) return;
 
         if (matchResult.matched && matchResult.cooldownSkipped) {
@@ -239,7 +265,7 @@ export const GateKioskScreen: React.FC = () => {
           setScanFlash(true);
           window.setTimeout(() => setScanFlash(false), 500);
           setRecognitionStatus(
-            `Matched ${matchResult.scanEvent.studentName} (${Math.round(bestMatch.similarity * 100)}%)`,
+            `Matched ${matchResult.scanEvent.studentName} (${Math.round(verifiedMatch.similarity * 100)}%)`,
           );
           showFloatingStudentPopup(matchResult.scanEvent);
           announceGateScan({
@@ -250,6 +276,8 @@ export const GateKioskScreen: React.FC = () => {
         }
         setRecognitionError(null);
       } catch (err) {
+        consecutiveMatchRef.current = null;
+        setVerifyingProgress(0);
         if (!cancelled) {
           setRecognitionError(
             err instanceof Error ? err.message : 'Face matching error occurred.',
@@ -263,6 +291,7 @@ export const GateKioskScreen: React.FC = () => {
     const intervalId = window.setInterval(runCheck, 300);
     return () => {
       cancelled = true;
+      setVerifyingProgress(0);
       window.clearInterval(intervalId);
     };
   }, [cameraEnabled, cameraStatus, showFloatingStudentPopup]);
@@ -316,48 +345,48 @@ export const GateKioskScreen: React.FC = () => {
         <div
           role="group"
           aria-label="Gate attendance mode"
-          className="grid grid-cols-2 items-center p-0.5 rounded-lg bg-slate-100 border border-slate-200/90 gap-0.5"
+          className="grid grid-cols-2 items-center p-1 rounded-xl bg-slate-100 border border-slate-200/90 gap-1"
         >
           <button
             type="button"
             aria-pressed={isMorning}
             onClick={() => setGateMode('morning')}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 h-8 font-label text-xs font-semibold tracking-tight transition-all duration-150 whitespace-nowrap active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 h-9 font-label text-xs sm:text-sm font-semibold tracking-tight transition-all duration-150 min-w-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
               isMorning
-                ? 'bg-white text-slate-950 border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                ? 'bg-white text-slate-950 border border-slate-200/70 shadow-xs'
                 : 'bg-transparent border border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
             <span
-              className={`material-symbols-outlined text-[15px] ${
-                isMorning ? 'text-indigo-600' : 'text-slate-500'
+              className={`material-symbols-outlined text-[16px] shrink-0 ${
+                isMorning ? 'text-blue-600' : 'text-slate-500'
               }`}
               aria-hidden="true"
             >
               wb_twilight
             </span>
-            <span>Morning Entry</span>
+            <span className="truncate">Morning Entry</span>
           </button>
 
           <button
             type="button"
             aria-pressed={!isMorning}
             onClick={() => setGateMode('afternoon')}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-md px-2.5 h-8 font-label text-xs font-semibold tracking-tight transition-all duration-150 whitespace-nowrap active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 h-9 font-label text-xs sm:text-sm font-semibold tracking-tight transition-all duration-150 min-w-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 ${
               !isMorning
-                ? 'bg-white text-slate-950 border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
+                ? 'bg-white text-slate-950 border border-slate-200/70 shadow-xs'
                 : 'bg-transparent border border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
             <span
-              className={`material-symbols-outlined text-[15px] ${
+              className={`material-symbols-outlined text-[16px] shrink-0 ${
                 !isMorning ? 'text-amber-600' : 'text-slate-500'
               }`}
               aria-hidden="true"
             >
               wb_sunny
             </span>
-            <span>Afternoon Exit</span>
+            <span className="truncate">Afternoon Exit</span>
           </button>
         </div>
       </header>
@@ -403,13 +432,13 @@ export const GateKioskScreen: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setGateMode(isMorning ? 'afternoon' : 'morning')}
-                  className={`inline-flex items-center justify-center gap-1 rounded-md px-2 h-6 font-label text-[11px] font-semibold tracking-tight transition-all active:scale-[0.97] whitespace-nowrap ${
+                  className={`inline-flex items-center justify-center gap-1 rounded-md px-2.5 h-7 font-label text-xs font-semibold tracking-tight transition-all active:scale-[0.97] whitespace-nowrap ${
                     isMorning
-                      ? 'bg-indigo-500/25 border border-indigo-400/40 text-indigo-100 hover:bg-indigo-500/35'
+                      ? 'bg-blue-500/25 border border-blue-400/40 text-blue-100 hover:bg-blue-500/35'
                       : 'bg-amber-500/25 border border-amber-400/40 text-amber-100 hover:bg-amber-500/35'
                   }`}
                 >
-                  <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+                  <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
                     {isMorning ? 'wb_twilight' : 'wb_sunny'}
                   </span>
                   <span>{isMorning ? 'Morning' : 'Afternoon'}</span>
@@ -419,9 +448,9 @@ export const GateKioskScreen: React.FC = () => {
                   type="button"
                   onClick={toggleMute}
                   aria-label={isMuted ? 'Unmute audio' : 'Mute audio'}
-                  className="inline-flex items-center justify-center gap-1 rounded-md bg-white/10 border border-white/15 text-slate-100 px-2 h-6 font-label text-[11px] font-medium tracking-tight hover:bg-white/15 active:scale-[0.97] transition-all whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1 rounded-md bg-white/10 border border-white/15 text-slate-100 px-2.5 h-7 font-label text-xs font-medium tracking-tight hover:bg-white/15 active:scale-[0.97] transition-all whitespace-nowrap"
                 >
-                  <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+                  <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
                     {isMuted ? 'volume_off' : 'volume_up'}
                   </span>
                   <span>{isMuted ? 'Muted' : 'Sound'}</span>
@@ -434,10 +463,10 @@ export const GateKioskScreen: React.FC = () => {
               onClick={handleManualSyncFaces}
               disabled={isSyncingFaces}
               title="Refresh cached 3D face embeddings from Supabase"
-              className="inline-flex items-center justify-center gap-1 rounded-md bg-white/10 border border-white/15 text-slate-200 px-2 h-6 font-label text-[11px] font-medium tracking-tight hover:bg-white/15 active:scale-[0.97] transition-all whitespace-nowrap disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+              className="inline-flex items-center justify-center gap-1 rounded-md bg-white/10 border border-white/15 text-slate-200 px-2.5 h-7 font-label text-xs font-medium tracking-tight hover:bg-white/15 active:scale-[0.97] transition-all whitespace-nowrap disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
             >
               <span
-                className={`material-symbols-outlined text-[12px] ${
+                className={`material-symbols-outlined text-[13px] ${
                   isSyncingFaces ? 'animate-spin' : ''
                 }`}
                 aria-hidden="true"
@@ -452,13 +481,13 @@ export const GateKioskScreen: React.FC = () => {
               aria-pressed={cameraEnabled}
               aria-label={cameraEnabled ? 'Turn camera off' : 'Turn camera on'}
               onClick={handleToggleCamera}
-              className={`inline-flex items-center justify-center gap-1 rounded-md px-2 h-6 font-label text-[11px] font-medium tracking-tight transition-all active:scale-[0.97] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+              className={`inline-flex items-center justify-center gap-1 rounded-md px-2.5 h-7 font-label text-xs font-medium tracking-tight transition-all active:scale-[0.97] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
                 cameraEnabled
                   ? 'bg-white/10 border border-white/15 text-slate-200 hover:bg-white/15'
-                  : 'bg-indigo-600 border border-indigo-500 text-white hover:bg-indigo-500 shadow-xs'
+                  : 'bg-blue-600 border border-blue-500 text-white hover:bg-blue-500 shadow-xs'
               }`}
             >
-              <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
                 {cameraEnabled ? 'videocam' : 'videocam_off'}
               </span>
               <span>{cameraEnabled ? 'Cam On' : 'Cam Off'}</span>
@@ -469,9 +498,9 @@ export const GateKioskScreen: React.FC = () => {
               aria-pressed={isExpanded}
               aria-label={isExpanded ? 'Exit fullscreen camera' : 'Expand camera'}
               onClick={handleToggleExpand}
-              className="inline-flex items-center justify-center gap-1 rounded-md px-2 h-6 bg-white text-slate-950 border border-white/80 hover:bg-slate-100 shadow-xs font-label text-[11px] font-semibold tracking-tight active:scale-[0.97] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="inline-flex items-center justify-center gap-1 rounded-md px-2.5 h-7 bg-white text-slate-950 border border-white/80 hover:bg-slate-100 shadow-xs font-label text-xs font-semibold tracking-tight active:scale-[0.97] transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
-              <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[13px]" aria-hidden="true">
                 {isExpanded ? 'fullscreen_exit' : 'fullscreen'}
               </span>
               <span>{isExpanded ? 'Exit' : 'Expand'}</span>
@@ -506,16 +535,56 @@ export const GateKioskScreen: React.FC = () => {
                 className={`relative ${
                   isExpanded ? 'w-64 h-64 sm:w-72 sm:h-72' : 'w-52 h-52'
                 } rounded-full border-2 flex items-center justify-center transition-all duration-150 ${
-                  isMorning
-                    ? 'border-blue-500/85 face-ring-glow-blue'
-                    : 'border-amber-500/85 face-ring-glow-amber'
+                  verifyingProgress > 0
+                    ? 'border-emerald-400/90 shadow-[0_0_24px_rgba(16,185,129,0.45)]'
+                    : isMorning
+                      ? 'border-blue-500/85 face-ring-glow-blue'
+                      : 'border-amber-500/85 face-ring-glow-amber'
                 } ${scanFlash ? 'scale-105' : ''}`}
               >
+                {verifyingProgress > 0 && (
+                  <svg
+                    viewBox="0 0 240 240"
+                    className="absolute -inset-1.5 w-[calc(100%+0.75rem)] h-[calc(100%+0.75rem)] -rotate-90"
+                    aria-hidden="true"
+                  >
+                    <circle
+                      cx="120"
+                      cy="120"
+                      r="114"
+                      fill="none"
+                      stroke="rgba(255,255,255,0.18)"
+                      strokeWidth="5"
+                    />
+                    <circle
+                      cx="120"
+                      cy="120"
+                      r="114"
+                      fill="none"
+                      stroke="#10B981"
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                      strokeDasharray={716.28}
+                      strokeDashoffset={716.28 * (1 - verifyingProgress / 4)}
+                      className="transition-[stroke-dashoffset] duration-200 ease-out"
+                    />
+                  </svg>
+                )}
+
                 <div
                   className={`${
                     isExpanded ? 'w-56 h-56 sm:w-64 sm:h-64' : 'w-44 h-44'
-                  } rounded-full border border-dashed border-white/60`}
+                  } rounded-full border border-dashed ${
+                    verifyingProgress > 0 ? 'border-emerald-300/85' : 'border-white/60'
+                  } transition-colors duration-150`}
                 />
+
+                {verifyingProgress > 0 && !floatingPopup && (
+                  <span className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-slate-950/90 border border-emerald-400/40 px-2.5 py-1 font-label text-[11px] font-semibold text-emerald-100 shadow-lg backdrop-blur-md">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    <span>Verifying face...</span>
+                  </span>
+                )}
               </div>
             </div>
           )}
@@ -678,7 +747,7 @@ export const GateKioskScreen: React.FC = () => {
               Today&apos;s Gate Entry &amp; Exit
             </h2>
             <span className="font-label text-[11px] font-semibold text-slate-500 tabular-nums">
-              {students.filter((s) => s.checkInTime || s.checkOutTime).length}/{students.length} checked
+              {students.filter((s) => s.checkInTime || s.checkOutTime).length}/{students.length} checked in
             </span>
           </div>
 
@@ -693,11 +762,11 @@ export const GateKioskScreen: React.FC = () => {
                   key={stu.id}
                   className="py-2 first:pt-0.5 last:pb-0.5 flex items-center justify-between gap-2"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <StudentAvatar
                       name={stu.name}
                       avatarUrl={stu.avatarUrl}
-                      sizeClass="w-7 h-7"
+                      sizeClass="w-8 h-8"
                       borderClass="border border-slate-200"
                     />
                     <div className="flex flex-col min-w-0">
@@ -712,13 +781,13 @@ export const GateKioskScreen: React.FC = () => {
 
                   <div className="flex items-center gap-2 shrink-0 font-label text-[11px] tabular-nums">
                     <span className={stu.checkInTime ? 'text-emerald-700 font-semibold' : 'text-slate-400'}>
-                      In: {stu.checkInTime ?? '—'}
+                      Entry: {stu.checkInTime ?? '—'}
                     </span>
                     <span className="text-slate-300" aria-hidden="true">
                       ·
                     </span>
                     <span className={stu.checkOutTime ? 'text-amber-700 font-semibold' : 'text-slate-400'}>
-                      Out: {stu.checkOutTime ?? '—'}
+                      Exit: {stu.checkOutTime ?? '—'}
                     </span>
                   </div>
                 </div>

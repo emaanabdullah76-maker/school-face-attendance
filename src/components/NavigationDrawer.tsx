@@ -19,7 +19,7 @@ export const NAV_ITEMS: NavItem[] = [
     id: 'kiosk',
     label: 'Gate Kiosk',
     shortLabel: 'Gate Kiosk',
-    subtitle: 'North Gate · Entry/Exit Scanner',
+    subtitle: `${APP_CONFIG.gateName} · Entry/Exit Scanner`,
     icon: 'center_focus_strong',
   },
   {
@@ -28,7 +28,6 @@ export const NAV_ITEMS: NavItem[] = [
     shortLabel: 'Teacher',
     subtitle: 'Class Absence Checker',
     icon: 'school',
-    badge: 'Phase 2',
   },
   {
     id: 'enroll',
@@ -91,9 +90,9 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ open, onClos
               type="button"
               onClick={onClose}
               aria-label="Close navigation menu"
-              className="inline-flex items-center justify-center w-7 h-7 rounded-md bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 active:scale-95 transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+              className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 active:scale-95 transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
-              <span className="material-symbols-outlined text-[15px]">close</span>
+              <span className="material-symbols-outlined text-[18px]">close</span>
             </button>
           </div>
 
@@ -110,9 +109,9 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ open, onClos
                     onClose();
                   }}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`w-full flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-left transition-all active:scale-[0.98] min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                  className={`w-full flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-left transition-all active:scale-[0.98] min-h-[46px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                     isActive
-                      ? 'bg-indigo-50/90 border border-indigo-200 text-indigo-950 shadow-xs'
+                      ? 'bg-blue-50/90 border border-blue-200 text-blue-950 shadow-xs'
                       : 'bg-white border border-slate-200/80 text-slate-800 hover:bg-slate-50'
                   }`}
                 >
@@ -120,7 +119,7 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ open, onClos
                     <span
                       className={`material-symbols-outlined text-[18px] shrink-0 ${
                         isActive
-                          ? 'material-symbols-filled text-indigo-600'
+                          ? 'material-symbols-filled text-blue-600'
                           : isRestricted
                             ? 'text-slate-400'
                             : 'text-slate-600'
@@ -130,21 +129,21 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ open, onClos
                       {isRestricted ? 'lock' : item.icon}
                     </span>
                     <div className="flex flex-col min-w-0">
-                      <span className="font-label text-xs sm:text-[13px] font-semibold tracking-tight truncate">
+                      <span className="font-label text-sm font-semibold tracking-tight truncate">
                         {item.label}
                       </span>
-                      <span className="font-body text-[11px] text-slate-500 truncate">
+                      <span className="font-body text-xs text-slate-500 truncate">
                         {item.subtitle}
                       </span>
                     </div>
                   </div>
                   {item.adminOnly && (
-                    <span className="inline-flex items-center rounded bg-indigo-100/80 text-indigo-800 px-1.5 py-0.5 font-label text-[10px] font-semibold shrink-0">
+                    <span className="inline-flex items-center rounded-md bg-blue-100/90 text-blue-800 px-2 py-0.5 font-label text-[10px] font-semibold shrink-0">
                       Admin
                     </span>
                   )}
                   {!item.adminOnly && item.badge && (
-                    <span className="inline-flex items-center rounded bg-amber-100 text-amber-900 px-1.5 py-0.5 font-label text-[10px] font-semibold shrink-0">
+                    <span className="inline-flex items-center rounded-md bg-amber-100 text-amber-900 px-2 py-0.5 font-label text-[10px] font-semibold shrink-0">
                       {item.badge}
                     </span>
                   )}
@@ -161,9 +160,9 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ open, onClos
               refreshData();
               onClose();
             }}
-            className="flex-1 inline-flex items-center justify-center gap-1 rounded-md border border-slate-200 bg-white text-slate-700 px-3 h-8 font-label text-xs font-semibold tracking-tight shadow-[0_1px_1px_rgba(15,23,42,0.04)] hover:bg-slate-50 active:scale-[0.98] transition-all"
+            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 px-4 h-10 font-label text-sm font-semibold tracking-tight shadow-xs hover:bg-slate-50 active:scale-[0.98] transition-all"
           >
-            <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
               sync
             </span>
             <span>Refresh</span>
@@ -175,9 +174,9 @@ export const NavigationDrawer: React.FC<NavigationDrawerProps> = ({ open, onClos
               onClose();
               signOut();
             }}
-            className="flex-1 inline-flex items-center justify-center gap-1 rounded-md border border-red-200 bg-red-50/80 text-red-700 px-3 h-8 font-label text-xs font-semibold tracking-tight hover:bg-red-100 active:scale-[0.98] transition-all"
+            className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 text-red-700 px-4 h-10 font-label text-sm font-semibold tracking-tight hover:bg-red-100 active:scale-[0.98] transition-all"
           >
-            <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
               logout
             </span>
             <span>Sign Out</span>
